@@ -239,9 +239,9 @@ npm run prepublishOnly
 
 Verified `v3.1.1` test & package results:
 - **Deterministic skill eval harness:** `20/20` baseline assertions and `20/20` live fixture assertions passing.
-- **Synthetic journey & real-Chrome integration suite (`eval --journeys`):** `232/232` passing.
+- **Synthetic journey & real-Chrome integration suite (`eval --journeys`):** `240/240` passing.
 - **Cross-platform CI (`validate-repo.yml`):** `validate` + `cli-smoke` passing on `ubuntu-latest`, `macos-latest`, and `windows-latest` (including isolated `init`, `doctor`, `eval`, and `mcp` checks).
-- **Package hygiene (`npm run pack:check`):** `273` files, `0` runtime dependencies, `0` dev dependencies, `0` private files included.
+- **Package hygiene (`npm run pack:check`):** `276` files, `0` runtime dependencies, `0` dev dependencies, `0` private files included.
 
 ---
 
@@ -250,7 +250,7 @@ Verified `v3.1.1` test & package results:
 ```text
 veycraft/
 ├── bin/          # Zero-dependency CLI, PDF engine, CDP ops, state machine, submission & receipt engines, MCP & UI servers
-├── skills/       # 56 Markdown playbooks (43 core + 13 platform playbooks) + REGISTRY.md
+├── skills/       # 56 Markdown playbooks (42 core/meta + 14 platform/ATS playbooks) + REGISTRY.md
 ├── config/       # Default safety guardrails (guardrails.yaml: dry_run: true) and invariants.txt
 ├── schemas/      # JSON schemas for resume data, ledger, runs, profile plans, and receipts
 ├── templates/    # Single-column semantic ATS resume and cover-letter templates

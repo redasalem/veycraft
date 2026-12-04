@@ -273,9 +273,9 @@ npm run prepublishOnly
 
 نتائج التحقق الفعلية للإصدار `v3.1.1`:
 - **حزمة التقييم الحتمية:** نجاح `20/20` في الاختبار المرجعي و`20/20` في اختبار المخرجات الحية.
-- **مصفوفة رحلات العمل والتكامل مع Chrome (`eval --journeys`):** نجاح `232/232` اختبارًا.
+- **مصفوفة رحلات العمل والتكامل مع Chrome (`eval --journeys`):** نجاح `240/240` اختبارًا.
 - **فحوصات CI عبر الأنظمة (`validate-repo.yml`):** نجاح `validate` و`cli-smoke` على `ubuntu-latest` و`macos-latest` و`windows-latest` (بما في ذلك اختبارات `init` و`doctor` و`eval` و`mcp` في مجلدات معزولة).
-- **سلامة الحزمة (`npm run pack:check`):** `273` ملفًا، `0` تبعيات تشغيل، `0` تبعيات تطوير، و`0` ملفات خاصة.
+- **سلامة الحزمة (`npm run pack:check`):** `276` ملفًا، `0` تبعيات تشغيل، `0` تبعيات تطوير، و`0` ملفات خاصة.
 
 ---
 
@@ -286,7 +286,7 @@ npm run prepublishOnly
 ```text
 veycraft/
 ├── bin/          # Zero-dependency CLI, PDF engine, CDP ops, state machine, submission & receipt engines, MCP & UI servers
-├── skills/       # 56 Markdown playbooks (43 core + 13 platform playbooks) + REGISTRY.md
+├── skills/       # 56 Markdown playbooks (42 core/meta + 14 platform/ATS playbooks) + REGISTRY.md
 ├── config/       # Default safety guardrails (guardrails.yaml: dry_run: true) and invariants.txt
 ├── schemas/      # JSON schemas for resume data, ledger, runs, profile plans, and receipts
 ├── templates/    # Single-column semantic ATS resume and cover-letter templates

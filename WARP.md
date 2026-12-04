@@ -9,4 +9,4 @@ Quick workflows:
 - `/weekly-report` -> `skills/06-log-and-insights.md`
 - `/linkedin-growth` -> `skills/linkedin-growth.md` + `skills/05-outreach-and-interview-prep.md` (`DRAFT_ONLY` default; explicit `APPROVE` + snapshot verification for live edits)
 
-Use Playwright MCP (`mcp/mcp.template.json`, `--user-data-dir=./browser-profile`) with `browser_snapshot` refs only. Never fabricate CV metrics or submit without explicit owner `APPROVE`.
+Use Playwright MCP (`mcp/mcp.template.json`, `--user-data-dir=./workspace/.chrome-profile`) with `browser_snapshot` refs only. Never fabricate CV metrics or submit without explicit owner `APPROVE`.

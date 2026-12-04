@@ -28,7 +28,7 @@
 > **Agent:** Saved your confirmed answers to `context/profile.md`, `context/cv.md`, `context/resume-data.json`, `context/preferences.yaml`, and `context/form-answers.yaml` (`owner_verified: true`). **Final Batch:**
 > 1. Confirm EEO & GDPR defaults (`Decline to self-identify` / `Prefer not to say`, `referral_source: LinkedIn`, `gdpr_privacy_consent: true`)?
 > 2. Which platforms in `context/targets.yaml` should I enable?
-> 3. May I open Playwright MCP (`./browser-profile`) in headed mode so you can sign in privately?
+> 3. May I open Playwright MCP (`./workspace/.chrome-profile`) in headed mode so you can sign in privately?
 >
 > **User:** Defaults look good. Enable Greenhouse and LinkedIn, and I have signed in via the browser window.
 >

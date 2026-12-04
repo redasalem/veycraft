@@ -9,4 +9,4 @@ Key workflows:
 - Form fill & `APPROVE` gate: `skills/04-fill-and-apply.md`
 - Dossier, outreach, logging & insights: `skills/05-outreach-and-interview-prep.md`, `skills/06-log-and-insights.md`
 
-Use Playwright MCP (`./browser-profile`) with `browser_snapshot` roles/refs only. Never guess legal answers, fabricate metrics, or bypass CAPTCHA/2FA.
+Use Playwright MCP (`./workspace/.chrome-profile`) with `browser_snapshot` roles/refs only. Never guess legal answers, fabricate metrics, or bypass CAPTCHA/2FA.
