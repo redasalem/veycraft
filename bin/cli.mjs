@@ -141,6 +141,7 @@ let submitArgs = [];
 let receiptArgs = [];
 let followUpArgs = [];
 let freelanceArgs = [];
+let gmailArgs = [];
 
 for (let i = 0; i < ARGV.length; i++) {
   if (positional[0] === 'career' && (positional[1] || '').toLowerCase() === 'sync') {
@@ -197,6 +198,10 @@ for (let i = 0; i < ARGV.length; i++) {
   }
   if (positional[0] === 'freelance') {
     freelanceArgs = ARGV.slice(i);
+    break;
+  }
+  if (positional[0] === 'gmail') {
+    gmailArgs = ARGV.slice(i);
     break;
   }
   const a = ARGV[i];
@@ -2287,6 +2292,19 @@ try {
   else if (command === 'freelance') {
     const { runFreelanceCli } = await import('./freelance-cli.mjs');
     const res = runFreelanceCli(ROOT, freelanceArgs, { home: HOME, cwd: process.cwd() });
+    if (res.json) {
+      console.log(JSON.stringify(res.data, null, 2));
+    } else {
+      for (const line of res.lines) {
+        if (res.exitCode !== 0) fail(line);
+        else info(line);
+      }
+    }
+    if (res.exitCode !== 0) process.exitCode = res.exitCode;
+  }
+  else if (command === 'gmail') {
+    const { runGmailCli } = await import('./gmail-provider.mjs');
+    const res = await runGmailCli(ROOT, gmailArgs, { home: HOME });
     if (res.json) {
       console.log(JSON.stringify(res.data, null, 2));
     } else {

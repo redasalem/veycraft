@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/redasalem/veycraft/schemas/gmail-sync-state.schema.json",
+  "title": "Veycraft Gmail Temporary Sync State (Domain A Cache)",
+  "description": "Operational Gmail synchronization cursor and runtime capability snapshot stored under logs/gmail/sync-state.json (gitignored). Never stores OAuth tokens, raw email bodies, HTML, snippets, or excerpts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "provider",
+    "account_email_hash",
+    "connection_status",
+    "granted_scopes",
+    "capabilities",
+    "history_id",
+    "last_synced_at",
+    "last_schema_check_at",
+    "gwscli_version",
+    "cache_expires_at",
+    "stats"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "provider": { "enum": ["gwscli", "mock", "gmail_mcp"] },
+    "account_email_hash": { "type": ["string", "null"] },
+    "connection_status": {
+      "enum": [
+        "not_configured",
+        "consent_required",
+        "filters_required",
+        "ready_verified",
+        "scope_rejected",
+        "schema_drift",
+        "provider_unavailable",
+        "reauth_required"
+      ]
+    },
+    "granted_scopes": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider_id",
+        "provider_version",
+        "supports_message_body",
+        "supports_plain_text_view",
+        "supports_raw_mime",
+        "supports_rfc_message_id",
+        "supports_in_reply_to",
+        "supports_references",
+        "supports_history_cursor",
+        "supports_label_search_by_name",
+        "supports_metadata_only"
+      ],
+      "properties": {
+        "provider_id": { "type": "string" },
+        "provider_version": { "type": ["string", "null"] },
+        "supports_message_body": { "type": "boolean" },
+        "supports_plain_text_view": { "type": "boolean" },
+        "supports_raw_mime": { "type": "boolean" },
+        "supports_rfc_message_id": { "type": "boolean" },
+        "supports_in_reply_to": { "type": "boolean" },
+        "supports_references": { "type": "boolean" },
+        "supports_history_cursor": { "type": "boolean" },
+        "supports_label_search_by_name": { "type": "boolean" },
+        "supports_metadata_only": { "type": "boolean" }
+      }
+    },
+    "history_id": { "type": ["string", "null"] },
+    "last_synced_at": { "type": ["string", "null"], "format": "date-time" },
+    "last_schema_check_at": { "type": ["string", "null"], "format": "date-time" },
+    "gwscli_version": { "type": ["string", "null"] },
+    "cache_expires_at": { "type": ["string", "null"], "format": "date-time" },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "messages_inspected_metadata",
+        "messages_processed_transient",
+        "quarantined_count"
+      ],
+      "properties": {
+        "messages_inspected_metadata": { "type": "integer", "minimum": 0 },
+        "messages_processed_transient": { "type": "integer", "minimum": 0 },
+        "quarantined_count": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

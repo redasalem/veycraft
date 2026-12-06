@@ -42,7 +42,7 @@ Quantifies exactly how much a tailored resume improves ATS keyword coverage over
      3. **Credentials, Licensure & Compliance:** e.g., `GDPR`, `SOC 2`, `ISO 27001`, `HIPAA`, `FDA 21 CFR`, `CPA`, `CFA`, `RN`, `PMP`, `Bar Admission`, `Security Clearance`.
      4. **Business Outcomes & Scope Signals:** e.g., `Architecture`, `SLAs`, `ARR / Quota Attainment`, `EBITDA`, `P&L Ownership`, `Cross-Functional Leadership`, `Mentoring`, `Process Optimization`.
 2. **Score Base CV (`Before %`) vs. Tailored CV (`After %`):**
-   - Count exact or canonical-synonym matches present in `context/cv.md` (`Before`) versus the tailored `templates/ats-resume-template.html` draft (`After`).
+   - Count exact or canonical-synonym matches present in `context/cv.md` / `context/resume-data.json` (`Before`) versus the tailored structured resume draft and extracted native PDF text (`After`, verified via `validateResumePdf()` / `extractPdfText()`).
    - Compute `Matched / Total` and percentage for each bucket and overall weighted coverage.
 3. **Verify Every Added Keyword Against the Evidence Map:**
    - For every keyword gained between `Before` and `After` (e.g., surfacing `PostgreSQL`, `Salesforce`, or `HIPAA Compliance` from an older role in `context/cv.md` that was buried below the fold), cite the exact source employer/project in `context/cv.md`.

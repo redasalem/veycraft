@@ -50,7 +50,7 @@ Read these files yourself and check for missing files or placeholder tokens (`ex
 - **Live Link Verification Pass:** Extract all URLs from `context/profile.md` and `context/resume-data.json`. Verify each link is well-formed `https://` and contains zero placeholder domains. During `/setup` (or via `npx github:redasalem/veycraft doctor`), verify reachability so a broken `404` portfolio or GitHub project URL is never sent to a recruiter (`skills/11-portfolio-and-github-auditor.md`).
 
 - If `.example` templates exist and private `context/` files are absent, copy the structure from `context/*.example` only after replacing placeholders with real owner-confirmed values.
-- **Missing Base `assets/resume.pdf` Fallback:** If the owner provides CV text or `.md` during `/setup` and does not yet have a base `assets/resume.pdf`, generate `logs/resumes/base/resume.html` from `templates/ats-resume-template.html` and export `assets/resume.pdf` via Playwright MCP (or give one-step browser `Print -> Save as PDF` instructions) instead of blocking them at Gate 1.
+- **Missing Base `assets/resume.pdf` Fallback:** If the owner provides CV text or `.md` during `/setup` and does not yet have a base `assets/resume.pdf`, compile `context/cv.md` and `context/resume-data.json`, then generate a validated native vector baseline PDF offline via `node ./bin/cli.mjs brief --ensure-baseline-pdf --json` (`bin/pdf-engine.mjs`, zero HTML or browser required) instead of blocking them at Gate 1.
 - **No-Browser-Login Alternative:** If the owner only wants to tailor a CV right now without full multi-platform setup, remind them they can run `/quick-tailor` immediately with zero browser login.
 
 ### 2. Hard Block & Focused 3–4-Question Interview

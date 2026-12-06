@@ -37,7 +37,6 @@ import {
   upsertDiscoveredJobs,
 } from './job-triage.mjs';
 import {
-  findLocalPdfBrowser as findEnginePdfBrowser,
   generateAndValidateResumePdfSync,
   markdownToBaselineDraft,
 } from './pdf-engine.mjs';
@@ -638,133 +637,9 @@ function renderInlineMd(line) {
     .replace(/`([^`]+)`/g, '$1');
 }
 
-export function renderBaselineCvHtml(cvMarkdown) {
-  const lines = String(cvMarkdown || '').split(/\r?\n/);
-  let title = 'Candidate Resume';
-  const bodyParts = [];
-  let inList = false;
-
-  const closeList = () => {
-    if (inList) {
-      bodyParts.push('</ul>');
-      inList = false;
-    }
-  };
-
-  for (const raw of lines) {
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      closeList();
-      continue;
-    }
-    if (/^#\s+/.test(trimmed)) {
-      closeList();
-      const heading = trimmed.replace(/^#\s+/, '').trim();
-      if (title === 'Candidate Resume' && heading) title = heading;
-      bodyParts.push(`<h1>${renderInlineMd(heading)}</h1>`);
-      continue;
-    }
-    if (/^##\s+/.test(trimmed)) {
-      closeList();
-      bodyParts.push(`<h2>${renderInlineMd(trimmed.replace(/^##\s+/, '').trim())}</h2>`);
-      continue;
-    }
-    if (/^###\s+/.test(trimmed)) {
-      closeList();
-      bodyParts.push(`<h3>${renderInlineMd(trimmed.replace(/^###\s+/, '').trim())}</h3>`);
-      continue;
-    }
-    if (/^[-*•]\s+/.test(trimmed)) {
-      if (!inList) {
-        bodyParts.push('<ul>');
-        inList = true;
-      }
-      bodyParts.push(`<li>${renderInlineMd(trimmed.replace(/^[-*•]\s+/, '').trim())}</li>`);
-      continue;
-    }
-    closeList();
-    bodyParts.push(`<p>${renderInlineMd(trimmed)}</p>`);
-  }
-  closeList();
-
-  return [
-    '<!doctype html>',
-    '<html lang="en">',
-    '<head>',
-    '  <meta charset="utf-8">',
-    '  <meta name="viewport" content="width=device-width, initial-scale=1">',
-    '  <meta name="referrer" content="no-referrer">',
-    '  <meta name="veycraft-document" content="baseline-resume">',
-    '  <meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src \'none\'; base-uri \'none\'; form-action \'none\'">',
-    `  <title>${escapeHtmlBasic(title)} — Baseline CV</title>`,
-    '  <style>',
-    '    @page { size: A4; margin: 12mm 14mm; }',
-    '    @media print {',
-    '      html, body { width: 210mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
-    '      h1, h2, h3 { break-after: avoid; page-break-after: avoid; }',
-    '      li { break-inside: avoid; page-break-inside: avoid; }',
-    '    }',
-    '    body { font: 9.8pt Arial, Helvetica, sans-serif; color: #111; background: #fff; line-height: 1.32; margin: 0; }',
-    '    h1 { font-size: 18pt; margin: 0 0 3pt; }',
-    '    h2 { font-size: 10.8pt; border-bottom: 1px solid #777; margin: 9pt 0 4pt; }',
-    '    h3 { font-size: 9.8pt; margin: 6pt 0 2pt; }',
-    '    p { margin: 2.5pt 0; overflow-wrap: anywhere; }',
-    '    ul { padding-left: 14pt; margin: 3pt 0; }',
-    '    li { margin: 2pt 0; }',
-    '  </style>',
-    '</head>',
-    '<body>',
-    `  ${bodyParts.join('\n  ')}`,
-    '</body>',
-    '</html>',
-    '',
-  ].join('\n');
-}
-
-function findLocalPdfBrowser({ platform = process.platform, env = process.env, home = os.homedir(), existsSync = fs.existsSync } = {}) {
-  const pathMod = platform === 'win32' ? path.win32 : path.posix;
-  const candidates = [];
-  if (platform === 'win32') {
-    const winPF = env.PROGRAMFILES || 'C:\\Program Files';
-    const winPF86 = env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)';
-    const winLocal = env.LOCALAPPDATA || home;
-    candidates.push(
-      pathMod.join(winPF, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-      pathMod.join(winPF86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-      pathMod.join(winLocal, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-      pathMod.join(winPF, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-      pathMod.join(winPF86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-      pathMod.join(winLocal, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-    );
-  } else if (platform === 'darwin') {
-    candidates.push(
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-      '/Applications/Chromium.app/Contents/MacOS/Chromium',
-      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-    );
-  } else {
-    candidates.push(
-      '/usr/bin/google-chrome',
-      '/usr/bin/google-chrome-stable',
-      '/usr/bin/chromium',
-      '/usr/bin/chromium-browser',
-      '/snap/bin/chromium',
-      '/opt/google/chrome/chrome',
-      '/usr/bin/microsoft-edge',
-    );
-  }
-  return candidates.find((p) => {
-    try { return Boolean(p && existsSync(p)); } catch { return false; }
-  }) || null;
-}
-
 export function ensureBaselineCvPdf(root, {
   home = os.homedir(),
-  platform = process.platform,
-  env = process.env,
   force = false,
-  preferEngine = 'auto',
-  detectBrowserImpl = findEnginePdfBrowser,
   renderPdfImpl = null,
 } = {}) {
   const resolvedRoot = path.resolve(root);
@@ -841,10 +716,6 @@ export function ensureBaselineCvPdf(root, {
       experience: draft.experience || [],
       links: draft.verified_links || [],
     },
-    preferEngine,
-    platform,
-    env,
-    detectBrowserImpl,
     renderPdfImpl,
   });
 

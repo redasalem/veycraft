@@ -34,12 +34,12 @@ const {
 } = await import(pathToFileURL(path.join(BIN_DIR, 'fs-safety.mjs')).href);
 
 const {
-  renderNativeAsciiPdfBuffer,
+  renderNativeResumePdfBuffer,
 } = await import(pathToFileURL(path.join(BIN_DIR, 'pdf-engine.mjs')).href);
 
 function writeSyntheticPdf(destAbs, summaryText = 'Built Node.js and TypeScript distributed systems.') {
   fs.mkdirSync(path.dirname(destAbs), { recursive: true });
-  const buf = renderNativeAsciiPdfBuffer({
+  const buf = renderNativeResumePdfBuffer({
     headline: 'Synthetic Candidate',
     summary: summaryText,
     skills: ['Node.js', 'TypeScript', 'PostgreSQL'],

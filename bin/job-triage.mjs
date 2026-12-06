@@ -1121,6 +1121,7 @@ export function setTriageDecision(root, {
 export function startApplicationPreparation(root, {
   id,
   note = null,
+  authoredDraft = null,
   preferPdfEngine = 'auto',
   _failAfterArtifact = null,
 } = {}, {
@@ -1222,6 +1223,7 @@ export function startApplicationPreparation(root, {
       linkedApplicationId: applicationId,
       triageId: job.id,
       folderRel: resumeFolder,
+      authoredDraft,
       preferPdfEngine,
       nowIso,
       home,
@@ -1442,6 +1444,7 @@ export function runJobTriageCli(root, rawArgs = [], { home = os.homedir() } = {}
   let generatePdf = false;
   let markReviewed = false;
   let summaryOverride = null;
+  let authoredDraftPath = null;
   const confirmedFacts = [];
   const removedSkills = [];
   const pos = [];
@@ -1479,6 +1482,11 @@ export function runJobTriageCli(root, rawArgs = [], { home = os.homedir() } = {}
       confirmedFacts.push(f);
     } else if (a.startsWith('--confirm-fact=')) {
       confirmedFacts.push(a.slice(15));
+    } else if (a === '--authored-draft') {
+      authoredDraftPath = args[++i];
+      if (!authoredDraftPath) throw new Error('Option --authored-draft requires a JSON file path.');
+    } else if (a.startsWith('--authored-draft=')) {
+      authoredDraftPath = a.slice(17);
     } else if (a === '--remove-skill') {
       const s = args[++i];
       if (!s) throw new Error('Option --remove-skill requires a skill name.');
@@ -1504,7 +1512,7 @@ export function runJobTriageCli(root, rawArgs = [], { home = os.homedir() } = {}
         '  veycraft triage shortlist <job-triage-id> [--note "<text>"] [--json]',
         '  veycraft triage reject <job-triage-id> [--note "<text>"] [--json]',
         '  veycraft triage reset <job-triage-id> [--json]',
-        '  veycraft triage prepare <job-triage-id> [--note "<text>"] [--json]',
+        '  veycraft triage prepare <job-triage-id> [--authored-draft <draft.json>] [--note "<text>"] [--json]',
         '  veycraft triage package <job-triage-id> [--json]',
         '  veycraft triage review <job-triage-id> [--summary "<text>"] [--confirm-fact "<fact>"] [--remove-skill "<skill>"] [--note "<text>"] [--mark-reviewed] [--json]',
         '',
@@ -1569,13 +1577,28 @@ export function runJobTriageCli(root, rawArgs = [], { home = os.homedir() } = {}
 
   if (sub === 'prepare') {
     const id = pos[1];
-    const res = startApplicationPreparation(root, { id, note }, { home });
+    let authoredDraft = null;
+    if (authoredDraftPath) {
+      const absDraft = path.resolve(root, authoredDraftPath);
+      refuseSymlink(absDraft, path.resolve(root), home);
+      if (!fs.existsSync(absDraft)) {
+        throw new Error(`authored_draft_not_found: File not found at "${authoredDraftPath}".`);
+      }
+      const rawDraft = fs.readFileSync(absDraft, 'utf8');
+      try {
+        authoredDraft = JSON.parse(rawDraft);
+      } catch (err) {
+        throw new Error(`invalid_authored_draft_json: Failed to parse "${authoredDraftPath}": ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    const res = startApplicationPreparation(root, { id, note, authoredDraft }, { home });
     return {
       json,
       exitCode: 0,
       data: res,
       lines: [
         `Tailored preparation package generated for ${res.job.id} -> linked application ${res.application.job_id} (${res.application.application_id})`,
+        `Draft Mode: ${res.package.draft_mode || (authoredDraft ? 'ai_authored_grounded' : 'deterministic_fallback')}`,
         `Folder: ${res.package.folder_rel} (state: ${res.package.preparation_state}, attempt: ${res.package.attempt_count}${res.package.resumed_from_interruption ? ', resumed after interruption' : ''})`,
         `Artifacts: resume.pdf (${res.package.pdf.bytes} bytes, ${res.package.pdf.page_count} page(s)), tailoring-notes.md, change-report.md, missing-info-checklist.md, match-report.json, preparation-manifest.json`,
         `Changes: ${res.package.change_report.changes_count} · Missing/Confirmation Items: ${res.package.missing_info_checklist.items.length}`,

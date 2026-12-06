@@ -233,7 +233,10 @@ jobs:
           node --check bin/resume-data.mjs
           node --check bin/job-matching.mjs
           node --check bin/job-triage.mjs
+          node --check bin/pdf-bidi.mjs
+          node --check bin/pdf-ttf.mjs
           node --check bin/pdf-engine.mjs
+          node --check bin/cv-intelligence.mjs
           node --check bin/cv-tailor.mjs
           node --check bin/guided-fill.mjs
           node --check bin/post-submit.mjs
@@ -253,6 +256,11 @@ jobs:
           node --check bin/freelance-intelligence.mjs
           node --check bin/freelance-delivery.mjs
           node --check bin/freelance-cli.mjs
+          node --check bin/gmail-policy.mjs
+          node --check bin/gmail-sanitizer.mjs
+          node --check bin/gmail-provider.mjs
+          node --check bin/gmail-intel.mjs
+          node --check bin/gmail-lifecycle.mjs
           node --check scripts/verify-repo-integrity.mjs
           npm run pack:check
           node ./bin/cli.mjs --version --json

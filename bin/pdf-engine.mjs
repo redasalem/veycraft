@@ -1,22 +1,83 @@
-// Zero-dependency PDF-Only Resume Rendering & Validation Engine for Veycraft.
-// Rendering engines:
-//   1. Chrome CDP Page.printToPDF via in-memory Page.setDocumentContent (zero HTML files on disk; full Unicode/Arabic/RTL & CSS layout).
-//   2. Native pure-JS WinAnsi A4 PDF generator for ASCII/Latin-1 resumes when Chrome is unavailable (explicitly rejects unsupported Unicode/Arabic characters).
-// Security & reliability invariants:
-//   - NEVER writes .html resume files to disk (not in logs/, workspace/, or os.tmpdir()).
-//   - Refuses symlinks and out-of-boundary output paths.
-//   - Validates every generated PDF via structural checks, extractPdfText(), link annotations, contact/date/history checks, and zero-placeholder/anti-hallucination checks.
+// Zero-dependency Genuine Native PDF CV Rendering & Validation Engine for Veycraft.
+//
+// Architectural Contract:
+//   - Generates ATS-friendly vector PDF resumes DIRECTLY from structured resume data via
+//     native PDF 1.4 drawing operations (BT/ET, Tf, Tm, Tj/TJ, vector rules, /Annot /Link).
+//   - NEVER uses HTML, CSS, or a headless browser intermediary (neither on disk nor in memory).
+//   - Embeds bundled OFL-1.1 TrueType fonts (IBM Plex Sans Arabic Regular & Bold) as Type0 /
+//     CIDFontType2 (Identity-H) with FlateDecode FontFile2, exact /W widths, and canonical
+//     /ToUnicode CMap for selectable, searchable Unicode text extraction.
+//   - Implements UAX #9 Bidirectional layout and Arabic contextual shaping (isolated/initial/
+//     medial/final + mandatory Lam-Alef ligatures) while emitting PDF text runs in logical
+//     reading order at exact visual coordinates so BOTH visual rendering and ATS extraction match.
+//   - Validates every generated PDF via structural checks, embedded-font checks, extractPdfText(),
+//     link annotations, layout overflow/overlap checks, contact/date/history checks, and
+//     zero-placeholder / anti-hallucination checks.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { isObj, isWithinDir, refuseSymlink, writeAtomic } from './fs-safety.mjs';
 import { extractPdfText } from './resume-data.mjs';
 import { BANNED_AI_CLICHES } from './career-intelligence.mjs';
+import {
+  ARABIC_CHAR_RE,
+  detectBaseDirection,
+  resolveBidiLine,
+  shapeArabicRun,
+} from './pdf-bidi.mjs';
+import {
+  buildCidToGidMapStream,
+  buildCidWidthsArray,
+  buildToUnicodeCMapStream,
+  encodeUtf16BeHex,
+  loadBundledResumeFonts,
+} from './pdf-ttf.mjs';
+
+export const MAX_ATS_PDF_BYTES = 5 * 1024 * 1024; // 5 MB standard ATS resume upload ceiling
+export const MIN_VALID_PDF_BYTES = 250;
+export const NATIVE_PDF_ENGINE_ID = 'native_pdf_engine';
+
+const A4_WIDTH_PT = 595.28;
+const A4_HEIGHT_PT = 841.89;
+
+// Restrained, high-contrast executive resume palette (prints crisply in color and grayscale)
+const COLOR_INK_PRIMARY = '0.059 0.090 0.165'; // #0F172A (Slate 900)
+const COLOR_INK_BODY = '0.118 0.161 0.231'; // #1E293B (Slate 800)
+const COLOR_INK_MUTED = '0.278 0.333 0.412'; // #475569 (Slate 600)
+const COLOR_INK_SUBTLE = '0.392 0.455 0.545'; // #64748B (Slate 500)
+const COLOR_LINK = '0.114 0.306 0.537'; // #1D4E89 (Executive Navy)
+const COLOR_RULE = '0.796 0.835 0.882'; // #CBD5E1 (Slate 300)
+const COLOR_HEADER_ACCENT = '0.059 0.090 0.165'; // #0F172A
+
+const SECTION_LABELS = Object.freeze({
+  ltr: {
+    summary: 'SUMMARY',
+    skills: 'CORE SKILLS',
+    experience: 'PROFESSIONAL EXPERIENCE',
+    projects: 'SELECTED PROJECTS',
+    certifications: 'CERTIFICATIONS',
+    additions: 'ADDITIONAL CONFIRMED HIGHLIGHTS',
+    education: 'EDUCATION',
+    languages: 'LANGUAGES',
+  },
+  rtl: {
+    summary: 'الملخص المهني',
+    skills: 'المهارات الأساسية',
+    experience: 'الخبرة العملية',
+    projects: 'المشاريع المختارة',
+    certifications: 'الشهادات',
+    additions: 'إنجازات إضافية مؤكدة',
+    education: 'التعليم',
+    languages: 'اللغات',
+  },
+});
+
+function sha256Hex(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
 
 function findBannedCliches(text) {
   const txt = String(text || '');
@@ -30,114 +91,12 @@ function findBannedCliches(text) {
   return found;
 }
 
-export const MAX_ATS_PDF_BYTES = 5 * 1024 * 1024; // 5 MB standard ATS resume upload ceiling
-export const MIN_VALID_PDF_BYTES = 250;
-
-const ARABIC_CHAR_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
-
-// Supported WinAnsi characters beyond basic printable ASCII (0x20-0x7E)
-const WINANSI_EXTENDED_MAP = new Map([
-  ['\u2013', 0x96], // en-dash
-  ['\u2014', 0x97], // em-dash
-  ['\u2022', 0x95], // bullet
-  ['\u2018', 0x91], // left single quote
-  ['\u2019', 0x92], // right single quote
-  ['\u201C', 0x93], // left double quote
-  ['\u201D', 0x94], // right double quote
-  ['\u2026', 0x85], // ellipsis
-  ['\u00A0', 0x20], // nbsp -> space
-  ['\u20AC', 0x80], // Euro sign
-  ['\u00A3', 0xA3], // Pound
-  ['\u00A5', 0xA5], // Yen
-  ['\u00B7', 0xB7], // middle dot
-  ['\u00E9', 0xE9], // e acute
-  ['\u00E8', 0xE8], // e grave
-  ['\u00EA', 0xEA], // e circumflex
-  ['\u00E1', 0xE1], // a acute
-  ['\u00ED', 0xED], // i acute
-  ['\u00F3', 0xF3], // o acute
-  ['\u00FA', 0xFA], // u acute
-  ['\u00FC', 0xFC], // u umlaut
-  ['\u00F6', 0xF6], // o umlaut
-  ['\u00E4', 0xE4], // a umlaut
-  ['\u00F1', 0xF1], // n tilde
-  ['\u00E7', 0xE7], // c cedilla
-]);
-
-function sha256Hex(buf) {
-  return crypto.createHash('sha256').update(buf).digest('hex');
-}
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-export function findLocalPdfBrowser({
-  platform = process.platform,
-  env = process.env,
-  home = os.homedir(),
-  existsSync = fs.existsSync,
-} = {}) {
-  const pathMod = platform === 'win32' ? path.win32 : path.posix;
-  const candidates = [];
-  if (platform === 'win32') {
-    const winPF = env.PROGRAMFILES || 'C:\\Program Files';
-    const winPF86 = env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)';
-    const winLocal = env.LOCALAPPDATA || home;
-    candidates.push(
-      pathMod.join(winPF, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-      pathMod.join(winPF86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-      pathMod.join(winLocal, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-      pathMod.join(winPF, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-      pathMod.join(winPF86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-      pathMod.join(winLocal, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-    );
-  } else if (platform === 'darwin') {
-    candidates.push(
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-      '/Applications/Chromium.app/Contents/MacOS/Chromium',
-      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-    );
-  } else {
-    candidates.push(
-      '/usr/bin/google-chrome',
-      '/usr/bin/google-chrome-stable',
-      '/usr/bin/chromium',
-      '/usr/bin/chromium-browser',
-      '/snap/bin/chromium',
-      '/opt/google/chrome/chrome',
-      '/usr/bin/microsoft-edge',
-    );
-  }
-  return candidates.find((p) => {
-    try { return Boolean(p && existsSync(p)); } catch { return false; }
-  }) || null;
-}
-
-export function findUnsupportedNativePdfChars(text) {
-  const unsupported = [];
-  const seen = new Set();
-  for (const ch of String(text || '')) {
-    if (ch === '\n' || ch === '\r' || ch === '\t') continue;
-    const code = ch.codePointAt(0);
-    if (code >= 0x20 && code <= 0x7E) continue;
-    if (WINANSI_EXTENDED_MAP.has(ch)) continue;
-    if (code >= 0xA0 && code <= 0xFF) continue;
-    if (!seen.has(ch)) {
-      seen.add(ch);
-      unsupported.push({
-        char: ch,
-        codepoint: `U+${code.toString(16).toUpperCase().padStart(4, '0')}`,
-        is_arabic: ARABIC_CHAR_RE.test(ch),
-      });
-    }
-  }
-  return unsupported;
+function normalizeResumeTextForFont(text) {
+  return String(text ?? '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[\u2010\u2011]/g, '-')
+    .replace(/[\u200B\uFEFF]/g, '')
+    .replace(/\t/g, '  ');
 }
 
 export function collectDraftStringsForCharacterAudit(draft = {}) {
@@ -146,8 +105,9 @@ export function collectDraftStringsForCharacterAudit(draft = {}) {
     draft.summary,
     ...(Array.isArray(draft.skills) ? draft.skills : []),
     ...(Array.isArray(draft.verified_links) ? draft.verified_links.flatMap(l => [l?.label, l?.url]) : []),
-    ...(Array.isArray(draft.experience) ? draft.experience.flatMap(r => [r?.title, r?.company, r?.date_range, ...(Array.isArray(r?.bullets) ? r.bullets : [])]) : []),
-    ...(Array.isArray(draft.projects) ? draft.projects.flatMap(p => [p?.title, p?.tech, p?.description]) : []),
+    ...(Array.isArray(draft.experience) ? draft.experience.flatMap(r => [r?.title, r?.company, r?.location, r?.date_range, ...(Array.isArray(r?.bullets) ? r.bullets : [])]) : []),
+    ...(Array.isArray(draft.projects) ? draft.projects.flatMap(p => [p?.title, p?.tech, p?.description, p?.url]) : []),
+    ...(Array.isArray(draft.certifications) ? draft.certifications.flatMap(c => (typeof c === 'string' ? [c] : [c?.name, c?.issuer, c?.date])) : []),
     ...(Array.isArray(draft.user_confirmed_additions) ? draft.user_confirmed_additions : []),
     ...(Array.isArray(draft.education) ? draft.education.flatMap(e => [e?.degree, e?.institution, e?.end_date]) : []),
     ...(Array.isArray(draft.languages) ? draft.languages : []),
@@ -159,359 +119,999 @@ export function collectDraftStringsForCharacterAudit(draft = {}) {
   return parts.filter(Boolean).join('\n');
 }
 
-// ---------------- Ephemeral In-Memory HTML Builder (NEVER Written to Disk) ----------------
-
-export function buildInMemoryResumeHtml(draft, { titleSuffix = 'Resume' } = {}) {
-  const headlineIsArabic = ARABIC_CHAR_RE.test(String(draft.headline || draft.contact?.name || ''));
-  const dirAttr = headlineIsArabic ? ' dir="rtl" lang="ar"' : ' dir="ltr" lang="en"';
-
-  const contactBits = [
-    draft.contact?.email || null,
-    draft.contact?.phone || null,
-    draft.contact?.location || null,
-  ].filter(Boolean);
-
-  const contactHtml = contactBits.length > 0
-    ? `<p class="contact" dir="auto">${contactBits.map(c => escapeHtml(c)).join(' | ')}</p>`
-    : '';
-
-  const linksHtml = Array.isArray(draft.verified_links) && draft.verified_links.length > 0
-    ? `<p class="links" dir="ltr">${draft.verified_links.map(l => `<a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}: ${escapeHtml(l.url)}</a>`).join(' | ')}</p>`
-    : '';
-
-  const summaryHtml = draft.summary
-    ? `<section><h2>Summary</h2><p dir="auto">${escapeHtml(draft.summary)}</p></section>`
-    : '';
-
-  const skillsHtml = Array.isArray(draft.skills) && draft.skills.length > 0
-    ? `<section><h2>Core Skills</h2><p dir="auto">${escapeHtml(draft.skills.join(', '))}</p></section>`
-    : '';
-
-  const expHtml = Array.isArray(draft.experience) && draft.experience.length > 0
-    ? `<section><h2>Experience</h2>${draft.experience.map(r => [
-        `<div class="role">`,
-        `<h3 dir="auto">${escapeHtml(r.title)} | ${escapeHtml(r.company)} <span class="dates">(${escapeHtml(r.date_range)})</span></h3>`,
-        Array.isArray(r.bullets) && r.bullets.length > 0 ? `<ul>${r.bullets.map(b => `<li dir="auto">${escapeHtml(b)}</li>`).join('')}</ul>` : '',
-        `</div>`,
-      ].join('')).join('')}</section>`
-    : '';
-
-  const projectsHtml = Array.isArray(draft.projects) && draft.projects.length > 0
-    ? `<section><h2>Selected Projects</h2><ul>${draft.projects.map(p => {
-        const tech = p.tech ? ` (${escapeHtml(p.tech)})` : '';
-        const desc = p.description ? `: ${escapeHtml(p.description)}` : '';
-        return `<li dir="auto"><strong>${escapeHtml(p.title)}</strong>${tech}${desc}</li>`;
-      }).join('')}</ul></section>`
-    : '';
-
-  const additionsHtml = Array.isArray(draft.user_confirmed_additions) && draft.user_confirmed_additions.length > 0
-    ? `<section><h2>Additional Confirmed Highlights</h2><ul>${draft.user_confirmed_additions.map(a => `<li dir="auto">${escapeHtml(a)}</li>`).join('')}</ul></section>`
-    : '';
-
-  const eduHtml = Array.isArray(draft.education) && draft.education.length > 0
-    ? `<section><h2>Education</h2><ul>${draft.education.map(ed => `<li dir="auto">${escapeHtml([ed.degree, ed.institution, ed.end_date].filter(Boolean).join(', '))}</li>`).join('')}</ul></section>`
-    : '';
-
-  const displayName = draft.contact?.name || draft.headline || 'Candidate Resume';
-  const subHeadline = draft.contact?.name && draft.headline && draft.contact.name !== draft.headline
-    ? `<p class="headline" dir="auto">${escapeHtml(draft.headline)}</p>`
-    : '';
-
-  return [
-    '<!doctype html>',
-    `<html${dirAttr}>`,
-    '<head>',
-    '  <meta charset="utf-8">',
-    '  <meta name="referrer" content="no-referrer">',
-    '  <meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src \'none\'; base-uri \'none\'; form-action \'none\'">',
-    `  <title>${escapeHtml(displayName)} - ${escapeHtml(titleSuffix)}</title>`,
-    '  <style>',
-    '    @page { size: A4; margin: 12mm 14mm; }',
-    '    @media print {',
-    '      html, body { width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
-    '      h1, h2, h3 { break-after: avoid; page-break-after: avoid; }',
-    '      li, .role { break-inside: avoid; page-break-inside: avoid; }',
-    '    }',
-    '    *, *::before, *::after { box-sizing: border-box; }',
-    '    body { font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif; color: #111; background: #fff; margin: 0; padding: 0; max-width: 100%; font-size: 10pt; line-height: 1.38; }',
-    '    h1 { font-size: 18pt; margin: 0 0 3pt; color: #0f172a; }',
-    '    .headline { font-size: 10.5pt; font-weight: 600; color: #1e293b; margin: 0 0 4pt; }',
-    '    .contact, .links { font-size: 9pt; color: #334155; margin: 0 0 4pt; overflow-wrap: anywhere; }',
-    '    .links a { color: #0f172a; text-decoration: none; }',
-    '    h2 { font-size: 10.8pt; text-transform: uppercase; letter-spacing: 0.4pt; border-bottom: 1px solid #cbd5e1; padding-bottom: 2pt; margin: 10pt 0 5pt; color: #0f172a; }',
-    '    h3 { font-size: 10pt; margin: 6pt 0 2pt; color: #0f172a; }',
-    '    .dates { font-weight: 400; color: #475569; font-size: 9.2pt; }',
-    '    p { margin: 2pt 0 5pt; overflow-wrap: anywhere; max-width: 100%; }',
-    '    ul { margin: 2pt 0 6pt; padding: 0 14pt; list-style-position: outside; max-width: 100%; }',
-    '    li { margin: 2pt 0; overflow-wrap: anywhere; max-width: 100%; }',
-    '  </style>',
-    '</head>',
-    '<body>',
-    `  <h1>${escapeHtml(displayName)}</h1>`,
-    subHeadline ? `  ${subHeadline}` : '',
-    contactHtml ? `  ${contactHtml}` : '',
-    linksHtml ? `  ${linksHtml}` : '',
-    summaryHtml ? `  ${summaryHtml}` : '',
-    skillsHtml ? `  ${skillsHtml}` : '',
-    expHtml ? `  ${expHtml}` : '',
-    projectsHtml ? `  ${projectsHtml}` : '',
-    additionsHtml ? `  ${additionsHtml}` : '',
-    eduHtml ? `  ${eduHtml}` : '',
-    '</body>',
-    '</html>',
-  ].filter(Boolean).join('\n');
-}
-
-// ---------------- Native Pure-JS Zero-Dependency WinAnsi PDF Writer ----------------
-
-function encodeWinAnsiPdfBytes(str) {
-  const bytes = [];
-  for (const ch of String(str || '')) {
-    const code = ch.codePointAt(0);
-    if (code >= 0x20 && code <= 0x7E) {
-      bytes.push(code);
-    } else if (WINANSI_EXTENDED_MAP.has(ch)) {
-      bytes.push(WINANSI_EXTENDED_MAP.get(ch));
-    } else if (code >= 0xA0 && code <= 0xFF) {
-      bytes.push(code);
-    } else {
-      throw new Error(`unsupported_characters_for_native_pdf: Unsupported character U+${code.toString(16).toUpperCase().padStart(4, '0')}`);
-    }
-  }
-  return Buffer.from(bytes);
-}
-
-function pdfEscapeStringLiteral(str) {
-  const buf = encodeWinAnsiPdfBytes(str);
-  let out = '';
-  for (const b of buf) {
-    if (b === 0x28 || b === 0x29 || b === 0x5C) {
-      out += '\\' + String.fromCharCode(b);
-    } else if (b < 0x20 || b > 0x7E) {
-      out += '\\' + b.toString(8).padStart(3, '0');
-    } else {
-      out += String.fromCharCode(b);
-    }
-  }
-  return out;
-}
-
-function wrapLines(text, maxChars) {
-  const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
-  if (words.length === 0) return [];
-  const lines = [];
-  let cur = '';
-  for (const w of words) {
-    if (!cur) {
-      if (w.length <= maxChars) {
-        cur = w;
-      } else {
-        for (let i = 0; i < w.length; i += maxChars) {
-          lines.push(w.slice(i, i + maxChars));
-        }
-      }
-      continue;
-    }
-    if (cur.length + 1 + w.length <= maxChars) {
-      cur += ' ' + w;
-    } else {
-      lines.push(cur);
-      if (w.length <= maxChars) {
-        cur = w;
-      } else {
-        cur = '';
-        for (let i = 0; i < w.length; i += maxChars) {
-          const slice = w.slice(i, i + maxChars);
-          if (i + maxChars < w.length) lines.push(slice);
-          else cur = slice;
-        }
-      }
-    }
-  }
-  if (cur) lines.push(cur);
-  return lines;
-}
-
-export function renderNativeAsciiPdfBuffer(draft) {
-  const auditText = collectDraftStringsForCharacterAudit(draft);
-  const unsupported = findUnsupportedNativePdfChars(auditText);
-  if (unsupported.length > 0) {
-    const sample = unsupported.slice(0, 5).map(u => u.codepoint).join(', ');
-    throw new Error(`unsupported_characters_for_native_pdf: Draft contains characters not representable in WinAnsi (${sample}); Chrome CDP Page.printToPDF is required.`);
-  }
-
-  const pageWidth = 595.28; // A4 pt
-  const pageHeight = 841.89;
-  const marginX = 42;
-  const topY = pageHeight - 44;
-  const bottomY = 44;
-
-  // Build logical layout items
-  const items = [];
-  const displayName = draft.contact?.name || draft.headline || 'Candidate Resume';
-  items.push({ kind: 'h1', text: displayName });
-  if (draft.contact?.name && draft.headline && draft.contact.name !== draft.headline) {
-    items.push({ kind: 'subhead', text: draft.headline });
-  }
-  const contactBits = [draft.contact?.email, draft.contact?.phone, draft.contact?.location].filter(Boolean);
-  if (contactBits.length > 0) {
-    items.push({ kind: 'meta', text: contactBits.join(' | ') });
-  }
-  if (Array.isArray(draft.verified_links) && draft.verified_links.length > 0) {
-    const linkTexts = draft.verified_links.map(l => `${l.label}: ${l.url}`);
-    items.push({
-      kind: 'links',
-      text: linkTexts.join(' | '),
-      urls: draft.verified_links.map(l => String(l.url || '')).filter(u => /^https?:\/\//i.test(u)),
-    });
-  }
-
-  if (draft.summary) {
-    items.push({ kind: 'h2', text: 'SUMMARY' });
-    items.push({ kind: 'p', text: draft.summary });
-  }
-  if (Array.isArray(draft.skills) && draft.skills.length > 0) {
-    items.push({ kind: 'h2', text: 'CORE SKILLS' });
-    items.push({ kind: 'p', text: draft.skills.join(', ') });
-  }
-  if (Array.isArray(draft.experience) && draft.experience.length > 0) {
-    items.push({ kind: 'h2', text: 'EXPERIENCE' });
-    for (const r of draft.experience) {
-      items.push({ kind: 'h3', text: `${r.title} | ${r.company} (${r.date_range})` });
-      for (const b of (r.bullets || [])) {
-        items.push({ kind: 'li', text: b });
-      }
-    }
-  }
-  if (Array.isArray(draft.projects) && draft.projects.length > 0) {
-    items.push({ kind: 'h2', text: 'SELECTED PROJECTS' });
-    for (const p of draft.projects) {
-      const desc = p.description ? `: ${p.description}` : '';
-      const tech = p.tech ? ` (${p.tech})` : '';
-      items.push({ kind: 'li', text: `${p.title}${tech}${desc}` });
-    }
-  }
-  if (Array.isArray(draft.user_confirmed_additions) && draft.user_confirmed_additions.length > 0) {
-    items.push({ kind: 'h2', text: 'ADDITIONAL CONFIRMED HIGHLIGHTS' });
-    for (const a of draft.user_confirmed_additions) {
-      items.push({ kind: 'li', text: a });
-    }
-  }
-  if (Array.isArray(draft.education) && draft.education.length > 0) {
-    items.push({ kind: 'h2', text: 'EDUCATION' });
-    for (const ed of draft.education) {
-      items.push({ kind: 'li', text: [ed.degree, ed.institution, ed.end_date].filter(Boolean).join(', ') });
-    }
-  }
-
-  // Paginate cleanly without orphan headers or blank pages
-  const pages = [{ commands: [], annots: [] }];
-  let curPage = pages[0];
-  let y = topY;
-
-  const ensureSpace = (neededPt) => {
-    if (y - neededPt < bottomY && curPage.commands.length > 0) {
-      curPage = { commands: [], annots: [] };
-      pages.push(curPage);
-      y = topY;
-    }
-  };
-
-  for (let idx = 0; idx < items.length; idx++) {
-    const it = items[idx];
-    if (it.kind === 'h1') {
-      const lines = wrapLines(it.text, 56);
-      ensureSpace(lines.length * 20 + 6);
-      for (const ln of lines) {
-        curPage.commands.push(`BT /F2 16 Tf ${marginX.toFixed(2)} ${y.toFixed(2)} Td (${pdfEscapeStringLiteral(ln)}) Tj ET`);
-        y -= 20;
-      }
-      y -= 2;
-    } else if (it.kind === 'subhead') {
-      const lines = wrapLines(it.text, 82);
-      ensureSpace(lines.length * 14 + 4);
-      for (const ln of lines) {
-        curPage.commands.push(`BT /F2 10.5 Tf ${marginX.toFixed(2)} ${y.toFixed(2)} Td (${pdfEscapeStringLiteral(ln)}) Tj ET`);
-        y -= 14;
-      }
-    } else if (it.kind === 'meta' || it.kind === 'links') {
-      const lines = wrapLines(it.text, 94);
-      ensureSpace(lines.length * 12 + 4);
-      const blockTopY = y + 9;
-      for (const ln of lines) {
-        curPage.commands.push(`BT /F1 9 Tf ${marginX.toFixed(2)} ${y.toFixed(2)} Td (${pdfEscapeStringLiteral(ln)}) Tj ET`);
-        y -= 12;
-      }
-      if (it.kind === 'links' && Array.isArray(it.urls)) {
-        for (let uIdx = 0; uIdx < it.urls.length; uIdx++) {
-          const rectY1 = Math.max(bottomY, y + 2);
-          const rectY2 = blockTopY;
-          const x1 = marginX + uIdx * 10;
-          const x2 = Math.min(pageWidth - marginX, x1 + 160);
-          curPage.annots.push({ url: it.urls[uIdx], rect: [x1, rectY1, x2, rectY2] });
-        }
-      }
-      y -= 2;
-    } else if (it.kind === 'h2') {
-      // Keep heading with next block so no orphan heading sits at page bottom
-      ensureSpace(44);
-      y -= 5;
-      curPage.commands.push(`BT /F2 10.5 Tf ${marginX.toFixed(2)} ${y.toFixed(2)} Td (${pdfEscapeStringLiteral(it.text)}) Tj ET`);
-      y -= 4;
-      curPage.commands.push(`0.6 w ${marginX.toFixed(2)} ${y.toFixed(2)} m ${(pageWidth - marginX).toFixed(2)} ${y.toFixed(2)} l S`);
-      y -= 12;
-    } else if (it.kind === 'h3') {
-      const lines = wrapLines(it.text, 86);
-      ensureSpace(lines.length * 13 + 16);
-      y -= 3;
-      for (const ln of lines) {
-        curPage.commands.push(`BT /F2 10 Tf ${marginX.toFixed(2)} ${y.toFixed(2)} Td (${pdfEscapeStringLiteral(ln)}) Tj ET`);
-        y -= 13;
-      }
-    } else if (it.kind === 'p') {
-      const lines = wrapLines(it.text, 90);
-      for (const ln of lines) {
-        ensureSpace(13);
-        curPage.commands.push(`BT /F1 9.5 Tf ${marginX.toFixed(2)} ${y.toFixed(2)} Td (${pdfEscapeStringLiteral(ln)}) Tj ET`);
-        y -= 13;
-      }
-      y -= 2;
-    } else if (it.kind === 'li') {
-      const lines = wrapLines(it.text, 85);
-      ensureSpace(lines.length * 12.5);
-      lines.forEach((ln, lIdx) => {
-        ensureSpace(13);
-        const prefix = lIdx === 0 ? '- ' : '  ';
-        const x = lIdx === 0 ? marginX + 6 : marginX + 12;
-        curPage.commands.push(`BT /F1 9.5 Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${pdfEscapeStringLiteral(prefix + ln)}) Tj ET`);
-        y -= 12.5;
+export function findUnsupportedNativePdfChars(text) {
+  const { regular } = loadBundledResumeFonts();
+  const normalized = normalizeResumeTextForFont(text);
+  const unsupported = [];
+  const seen = new Set();
+  for (const ch of normalized) {
+    if (ch === '\n' || ch === '\r' || ch === '\t' || ch === '\u200C' || ch === '\u200D') continue;
+    const cp = ch.codePointAt(0);
+    if (regular.getGlyphId(cp) > 0) continue;
+    if (!seen.has(ch)) {
+      seen.add(ch);
+      unsupported.push({
+        char: ch,
+        codepoint: `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`,
+        is_arabic: ARABIC_CHAR_RE.test(ch),
       });
     }
   }
+  return unsupported;
+}
 
-  // Drop trailing empty page if any
+function detectDocumentDirection(draft = {}) {
+  const explicit = String(draft.language || draft.dir || '').trim().toLowerCase();
+  if (explicit === 'ar' || explicit === 'rtl' || explicit === 'arabic') return 'rtl';
+  if (explicit === 'en' || explicit === 'ltr' || explicit === 'english') return 'ltr';
+
+  // Count Arabic vs Latin letters across headline, summary, and experience headings/bullets
+  const sample = [
+    draft.contact?.name,
+    draft.headline,
+    draft.summary,
+    ...(Array.isArray(draft.experience) ? draft.experience.flatMap(r => [r?.title, ...(r?.bullets || []).slice(0, 2)]) : []),
+  ].filter(Boolean).join(' ');
+
+  let arabicCount = 0;
+  let latinCount = 0;
+  for (const ch of sample) {
+    if (ARABIC_CHAR_RE.test(ch)) arabicCount++;
+    else if (/[A-Za-z]/.test(ch)) latinCount++;
+  }
+  return arabicCount > 0 && arabicCount >= latinCount ? 'rtl' : 'ltr';
+}
+
+// ---------------- Glyph Shaping, Width Measurement & Word Wrapping ----------------
+
+function resolveDisplayGlyphId(font, displayCp, logicalText) {
+  let gid = font.getGlyphId(displayCp);
+  if (gid > 0) return gid;
+  // Fallback to base logical codepoint if font lacks a rare presentation form
+  const baseCp = logicalText ? logicalText.codePointAt(0) : displayCp;
+  gid = font.getGlyphId(baseCp);
+  if (gid > 0) return gid;
+  // Final safe fallback to space or '?' rather than emitting broken .notdef tofu
+  const qGid = font.getGlyphId(0x3F);
+  return qGid > 0 ? qGid : 0;
+}
+
+function shapeRunToGlyphs(run, font, fontSizePt, tracker) {
+  const shaped = shapeArabicRun(run.text, { mirrorBrackets: run.dir === 'rtl' });
+  const glyphs = [];
+  let widthPt = 0;
+  for (const item of shaped) {
+    const gid = resolveDisplayGlyphId(font, item.displayCp, item.logicalText);
+    const advPt = font.getAdvancePt(gid, fontSizePt);
+    const adv1000 = (font.advanceWidths[gid] * 1000) / font.unitsPerEm;
+    const isZeroWidthMark = advPt === 0 && item.logicalText && /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0300-\u036F]/.test(item.logicalText);
+    const cid = tracker ? tracker.allocCid(gid, item.logicalText) : gid;
+    glyphs.push({ gid, cid, advPt, adv1000, isZeroWidthMark, logicalText: item.logicalText });
+    widthPt += advPt;
+  }
+  return { glyphs, widthPt };
+}
+
+/**
+ * Separate line base direction from document alignment:
+ * - In an RTL document, any line containing Arabic keeps 'rtl' base direction (even if it starts
+ *   with an English job title like "Senior Full-Stack Engineer | شركة المدار الرقمي (Al-Madar Digital)").
+ * - Purely Latin/ASCII lines inside an RTL document (e.g. "TypeScript • React • Node.js") use 'ltr'
+ *   base direction for natural run order while still respecting the document's right alignment!
+ */
+function resolveLineBaseDir(text, docDir) {
+  const hasArabic = ARABIC_CHAR_RE.test(String(text || ''));
+  if (docDir === 'rtl') {
+    return hasArabic ? 'rtl' : 'ltr';
+  }
+  return hasArabic ? detectBaseDirection(text, 'ltr') : 'ltr';
+}
+
+function measureStringWidthPt(text, font, fontSizePt, { baseDir = null } = {}) {
+  const clean = normalizeResumeTextForFont(text);
+  if (!clean) return 0;
+  const bidi = resolveBidiLine(clean, { baseDir });
+  let total = 0;
+  for (const run of bidi.logicalRuns) {
+    total += shapeRunToGlyphs(run, font, fontSizePt, null).widthPt;
+  }
+  return total;
+}
+
+function breakOversizedToken(token, font, fontSizePt, maxWidthPt, baseDir) {
+  // Prefer breaking long URLs/identifiers at natural delimiters before hard character breaks
+  const pieces = [];
+  let remaining = token;
+  while (remaining.length > 0) {
+    if (measureStringWidthPt(remaining, font, fontSizePt, { baseDir }) <= maxWidthPt) {
+      pieces.push(remaining);
+      break;
+    }
+    const chars = [...remaining];
+    let bestBreak = 1;
+    let delimBreak = -1;
+    for (let i = 1; i <= chars.length; i++) {
+      const candidate = chars.slice(0, i).join('');
+      if (measureStringWidthPt(candidate, font, fontSizePt, { baseDir }) > maxWidthPt) {
+        break;
+      }
+      bestBreak = i;
+      const ch = chars[i - 1];
+      if (ch === '/' || ch === '-' || ch === '_' || ch === '.' || ch === '?' || ch === '&' || ch === ',') {
+        delimBreak = i;
+      }
+    }
+    const cutAt = delimBreak >= Math.max(4, Math.floor(bestBreak * 0.5)) ? delimBreak : Math.max(1, bestBreak);
+    pieces.push(chars.slice(0, cutAt).join(''));
+    remaining = chars.slice(cutAt).join('');
+  }
+  return pieces;
+}
+
+export function wrapTextToWidth(text, font, fontSizePt, maxWidthPt, { baseDir = null } = {}) {
+  const paragraphs = normalizeResumeTextForFont(text).split(/\r?\n/);
+  const outLines = [];
+  for (const para of paragraphs) {
+    const trimmed = para.replace(/\s+/g, ' ').trim();
+    if (!trimmed) continue;
+    const words = trimmed.split(' ').filter(Boolean);
+    let current = '';
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (measureStringWidthPt(candidate, font, fontSizePt, { baseDir }) <= maxWidthPt) {
+        current = candidate;
+        continue;
+      }
+      if (current) {
+        outLines.push(current);
+        current = '';
+      }
+      if (measureStringWidthPt(word, font, fontSizePt, { baseDir }) <= maxWidthPt) {
+        current = word;
+      } else {
+        const chunks = breakOversizedToken(word, font, fontSizePt, maxWidthPt, baseDir);
+        for (let i = 0; i < chunks.length; i++) {
+          if (i < chunks.length - 1) outLines.push(chunks[i]);
+          else current = chunks[i];
+        }
+      }
+    }
+    if (current) outLines.push(current);
+  }
+  return outLines;
+}
+
+function gidHex4(gid) {
+  return gid.toString(16).toUpperCase().padStart(4, '0');
+}
+
+/**
+ * Emit PDF text drawing commands for a single wrapped line.
+ *
+ * Visual accuracy + ATS logical reading order:
+ *   1. Visual X positions of each run are laid out in UAX #9 visual order (left-to-right).
+ *   2. PDF operators are emitted in LOGICAL run order, each positioned at its exact visual (x, y)
+ *      via `1 0 0 1 <x> <y> Tm`, and RTL runs emit glyphs in logical order right-to-left using
+ *      exact positive TJ displacement adjustments.
+ *   3. The line is wrapped in `/Span << /ActualText <FEFF...> >> BDC ... EMC` for clean
+ *      copy/paste across PDF viewers.
+ */
+function buildLinePdfCommands({
+  text,
+  fontKey,
+  font,
+  fontSizePt,
+  colorRgb,
+  xLeft,
+  xRight,
+  yBaseline,
+  align = 'left',
+  baseDir = null,
+  tracker,
+}) {
+  const clean = normalizeResumeTextForFont(text);
+  if (!clean) return { commands: [], widthPt: 0, startX: xLeft, endX: xLeft };
+
+  const bidi = resolveBidiLine(clean, { baseDir });
+  const shapedByLogical = bidi.logicalRuns.map((run) => ({
+    run,
+    ...shapeRunToGlyphs(run, font, fontSizePt, tracker),
+  }));
+
+  const totalWidthPt = shapedByLogical.reduce((acc, item) => acc + item.widthPt, 0);
+  const availableWidth = xRight - xLeft;
+  let lineStartX = xLeft;
+  if (align === 'right') {
+    lineStartX = Math.max(xLeft, xRight - totalWidthPt);
+  } else if (align === 'center') {
+    lineStartX = xLeft + Math.max(0, (availableWidth - totalWidthPt) / 2);
+  }
+
+  // Assign exact visual X bounds in UAX #9 visual order (left-to-right)
+  const visualXByLogicalIdx = new Map();
+  let cursorX = lineStartX;
+  for (const vRun of bidi.visualRuns) {
+    const shaped = shapedByLogical[vRun.logicalIndex];
+    visualXByLogicalIdx.set(vRun.logicalIndex, {
+      xStart: cursorX,
+      xEnd: cursorX + shaped.widthPt,
+    });
+    cursorX += shaped.widthPt;
+  }
+
+  const actualTextHex = `FEFF${encodeUtf16BeHex(clean)}`;
+  const cmds = [
+    `/Span << /ActualText <${actualTextHex}> >> BDC`,
+    `${colorRgb} rg`,
+    'BT',
+    `/${fontKey} ${fontSizePt.toFixed(2)} Tf`,
+  ];
+
+  // Emit runs in LOGICAL order at each run's exact visual X coordinate
+  for (const item of shapedByLogical) {
+    const { run, glyphs } = item;
+    if (glyphs.length === 0) continue;
+    const bounds = visualXByLogicalIdx.get(run.logicalIndex);
+    if (run.dir === 'ltr') {
+      const hexStr = glyphs.map(g => gidHex4(g.cid)).join('');
+      cmds.push(`1 0 0 1 ${bounds.xStart.toFixed(2)} ${yBaseline.toFixed(2)} Tm <${hexStr}> Tj`);
+    } else {
+      // RTL run: place glyphs in logical order right-to-left using exact penX tracking.
+      // Zero-width combining marks (e.g. Arabic Tanwin/Tashkeel) anchor over their preceding
+      // base glyph without shifting the horizontal RTL advance cursor.
+      let cursorRightX = bounds.xEnd;
+      let prevBaseX = bounds.xEnd;
+      let prevBaseAdvPt = 0;
+      const placements = [];
+      for (const g of glyphs) {
+        if (g.isZeroWidthMark) {
+          const markX = prevBaseAdvPt > 0 ? prevBaseX + prevBaseAdvPt * 0.25 : cursorRightX;
+          placements.push({ cid: g.cid, x: markX, advPt: 0 });
+        } else {
+          const gx = cursorRightX - g.advPt;
+          placements.push({ cid: g.cid, x: gx, advPt: g.advPt });
+          prevBaseX = gx;
+          prevBaseAdvPt = g.advPt;
+          cursorRightX -= g.advPt;
+        }
+      }
+      const first = placements[0];
+      const tjParts = [`<${gidHex4(first.cid)}>`];
+      let penX = first.x + first.advPt;
+      for (let i = 1; i < placements.length; i++) {
+        const cur = placements[i];
+        const shiftLeft1000 = ((penX - cur.x) * 1000) / fontSizePt;
+        if (Math.abs(shiftLeft1000) > 0.01) {
+          tjParts.push(`${Number(shiftLeft1000.toFixed(2))} <${gidHex4(cur.cid)}>`);
+        } else {
+          tjParts.push(`<${gidHex4(cur.cid)}>`);
+        }
+        penX = cur.x + cur.advPt;
+      }
+      cmds.push(`1 0 0 1 ${first.x.toFixed(2)} ${yBaseline.toFixed(2)} Tm [${tjParts.join(' ')}] TJ`);
+    }
+  }
+
+  cmds.push('ET', 'EMC');
+  return {
+    commands: cmds,
+    widthPt: totalWidthPt,
+    startX: lineStartX,
+    endX: lineStartX + totalWidthPt,
+  };
+}
+
+// ---------------- Native PDF Resume Layout & Document Assembler ----------------
+
+export function renderNativeResumePdfWithMetrics(draft, {
+  pageWidth = A4_WIDTH_PT,
+  pageHeight = A4_HEIGHT_PT,
+  marginX = 42,
+  marginTop = 40,
+  marginBottom = 42,
+} = {}) {
+  if (!isObj(draft)) {
+    throw new Error('resume_generation_failed: renderNativeResumePdfBuffer requires a draft object.');
+  }
+
+  const fonts = loadBundledResumeFonts();
+  const docDir = detectDocumentDirection(draft);
+  const labels = SECTION_LABELS[docDir] || SECTION_LABELS.ltr;
+  const defaultAlign = docDir === 'rtl' ? 'right' : 'left';
+  const printableWidth = pageWidth - marginX * 2;
+  const xLeft = marginX;
+  const xRight = pageWidth - marginX;
+  const topY = pageHeight - marginTop;
+  const bottomY = marginBottom;
+
+  // Shared CID allocator across Regular & Bold (which share identical GIDs) guarantees every
+  // (gid, logicalText) pair gets a unique CID with zero /ToUnicode collisions — e.g. mirrored
+  // RTL "(" (visual GID of ")") vs. LTR ")" (same visual GID, different logical Unicode!).
+  let nextCid = 1;
+  const globalKeyToCid = new Map();
+  const makeFontTracker = () => {
+    const cidToGid = new Map();
+    const cidToLogical = new Map();
+    return {
+      cidToGid,
+      cidToLogical,
+      allocCid(gid, logicalText) {
+        const key = `${gid}\u0000${logicalText}`;
+        let cid = globalKeyToCid.get(key);
+        if (cid === undefined) {
+          cid = nextCid++;
+          globalKeyToCid.set(key, cid);
+        }
+        cidToGid.set(cid, gid);
+        cidToLogical.set(cid, logicalText);
+        return cid;
+      },
+    };
+  };
+  const regularTracker = makeFontTracker();
+  const boldTracker = makeFontTracker();
+  const getFontAndTracker = (weight) => (weight === 'bold'
+    ? { fontKey: 'F2', font: fonts.bold, tracker: boldTracker }
+    : { fontKey: 'F1', font: fonts.regular, tracker: regularTracker });
+
+  // Layout state & geometry telemetry for automated anti-clip/anti-overlap verification
+  const pages = [];
+  let curPage = null;
+  let y = topY;
+  let maxLineWidthPt = 0;
+  let overflowCount = 0;
+  let overlapCount = 0;
+  let orphanHeadingCount = 0;
+
+  const startNewPage = () => {
+    curPage = {
+      commands: [],
+      annots: [],
+      drawnBands: [], // { yTop, yBottom, kind }
+      lastBlockKind: null,
+    };
+    pages.push(curPage);
+    y = topY;
+  };
+  startNewPage();
+
+  const ensureSpace = (neededPt, { isHeading = false } = {}) => {
+    if (y - neededPt < bottomY && curPage.commands.length > 0) {
+      if (curPage.lastBlockKind === 'h2') {
+        orphanHeadingCount++;
+      }
+      startNewPage();
+    }
+    if (isHeading && y - neededPt < bottomY && curPage.commands.length > 0) {
+      startNewPage();
+    }
+  };
+
+  const recordBand = (yBaseline, fontSizePt, kind) => {
+    const yTop = yBaseline + fontSizePt * 0.85;
+    const yBottom = yBaseline - fontSizePt * 0.22;
+    const prev = curPage.drawnBands[curPage.drawnBands.length - 1];
+    if (prev && yTop > prev.yBottom + 0.75 && Math.abs(yTop - prev.yTop) > 1) {
+      // Only flag genuine vertical line overlap (same-row left+right pair shares baseline)
+      overlapCount++;
+    }
+    curPage.drawnBands.push({ yTop, yBottom, kind });
+    curPage.lastBlockKind = kind;
+  };
+
+  const drawSingleLine = ({
+    text,
+    weight = 'regular',
+    fontSizePt = 9.5,
+    colorRgb = COLOR_INK_BODY,
+    left = xLeft,
+    right = xRight,
+    yBaseline,
+    align = defaultAlign,
+    baseDir = docDir,
+    kind = 'text',
+    trackBand = true,
+  }) => {
+    const { fontKey, font, tracker } = getFontAndTracker(weight);
+    const res = buildLinePdfCommands({
+      text,
+      fontKey,
+      font,
+      fontSizePt,
+      colorRgb,
+      xLeft: left,
+      xRight: right,
+      yBaseline,
+      align,
+      baseDir,
+      tracker,
+    });
+    const avail = right - left;
+    if (res.widthPt > maxLineWidthPt) maxLineWidthPt = res.widthPt;
+    if (res.widthPt > avail + 1.5) overflowCount++;
+    curPage.commands.push(...res.commands);
+    if (trackBand && res.commands.length > 0) {
+      recordBand(yBaseline, fontSizePt, kind);
+    }
+    return res;
+  };
+
+  const drawRule = (yRule, { colorRgb = COLOR_RULE, lineWidth = 0.65, left = xLeft, right = xRight } = {}) => {
+    curPage.commands.push(
+      'q',
+      `${colorRgb} RG`,
+      `${lineWidth.toFixed(2)} w`,
+      `${left.toFixed(2)} ${yRule.toFixed(2)} m ${right.toFixed(2)} ${yRule.toFixed(2)} l S`,
+      'Q',
+    );
+  };
+
+  // ---------------- 1. Header (Name, Headline, Contact, Verified Links) ----------------
+
+  const displayName = String(draft.contact?.name || draft.headline || 'Candidate Resume').trim();
+  const hasSeparateHeadline = Boolean(draft.contact?.name && draft.headline && draft.contact.name !== draft.headline);
+
+  // Candidate Name (18pt Bold)
+  const nameFontSize = 18;
+  const nameLeading = 22;
+  const nameDir = resolveLineBaseDir(displayName, docDir);
+  const nameLines = wrapTextToWidth(displayName, fonts.bold, nameFontSize, printableWidth, { baseDir: nameDir });
+  ensureSpace(nameLines.length * nameLeading + 8);
+  for (const ln of nameLines) {
+    y -= nameFontSize * 0.85;
+    drawSingleLine({
+      text: ln,
+      weight: 'bold',
+      fontSizePt: nameFontSize,
+      colorRgb: COLOR_INK_PRIMARY,
+      yBaseline: y,
+      align: defaultAlign,
+      baseDir: nameDir,
+      kind: 'h1',
+    });
+    y -= (nameLeading - nameFontSize * 0.85);
+  }
+
+  // Professional Headline (10.5pt Bold)
+  if (hasSeparateHeadline) {
+    const headFontSize = 10.5;
+    const headLeading = 14;
+    const headDir = resolveLineBaseDir(draft.headline, docDir);
+    const headLines = wrapTextToWidth(draft.headline, fonts.bold, headFontSize, printableWidth, { baseDir: headDir });
+    for (const ln of headLines) {
+      y -= headFontSize * 0.85;
+      drawSingleLine({
+        text: ln,
+        weight: 'bold',
+        fontSizePt: headFontSize,
+        colorRgb: COLOR_INK_MUTED,
+        yBaseline: y,
+        align: defaultAlign,
+        baseDir: headDir,
+        kind: 'headline',
+      });
+      y -= (headLeading - headFontSize * 0.85);
+    }
+  }
+
+  // Contact Info Line (email | phone | location)
+  const contactBits = [draft.contact?.email, draft.contact?.phone, draft.contact?.location]
+    .map(v => String(v || '').trim())
+    .filter(Boolean);
+  if (contactBits.length > 0) {
+    const metaFontSize = 9;
+    const metaLeading = 12.5;
+    const contactText = contactBits.join('  •  ');
+    const contactDir = resolveLineBaseDir(contactText, docDir);
+    const contactLines = wrapTextToWidth(contactText, fonts.regular, metaFontSize, printableWidth, { baseDir: contactDir });
+    y -= 2;
+    for (const ln of contactLines) {
+      y -= metaFontSize * 0.85;
+      drawSingleLine({
+        text: ln,
+        weight: 'regular',
+        fontSizePt: metaFontSize,
+        colorRgb: COLOR_INK_MUTED,
+        yBaseline: y,
+        align: defaultAlign,
+        baseDir: contactDir,
+        kind: 'contact',
+      });
+      y -= (metaLeading - metaFontSize * 0.85);
+    }
+  }
+
+  // Verified Links with EXACT measured /Annot /Link rectangles (respects RTL Arabic link labels!)
+  const validLinks = (Array.isArray(draft.verified_links) ? draft.verified_links : [])
+    .filter(l => l && typeof l.url === 'string' && /^https?:\/\//i.test(l.url.trim()));
+  if (validLinks.length > 0) {
+    const linkFontSize = 8.8;
+    const linkLeading = 12.5;
+    const sepText = '  |  ';
+    const sepWidth = measureStringWidthPt(sepText, fonts.regular, linkFontSize, { baseDir: 'ltr' });
+
+    const linkRows = [];
+    let currentRow = [];
+    let currentRowWidth = 0;
+
+    for (const l of validLinks) {
+      const labelPart = l.label ? `${String(l.label).trim()}: ` : '';
+      const fullSeg = `${labelPart}${l.url.trim()}`;
+      const segBaseDir = ARABIC_CHAR_RE.test(labelPart) ? 'rtl' : 'ltr';
+      const segW = measureStringWidthPt(fullSeg, fonts.regular, linkFontSize, { baseDir: segBaseDir });
+      if (segW > printableWidth) {
+        if (currentRow.length > 0) {
+          linkRows.push(currentRow);
+          currentRow = [];
+          currentRowWidth = 0;
+        }
+        const wrappedUrlLines = wrapTextToWidth(fullSeg, fonts.regular, linkFontSize, printableWidth, { baseDir: segBaseDir });
+        for (const wl of wrappedUrlLines) {
+          linkRows.push([{ text: wl, url: l.url.trim(), baseDir: segBaseDir, width: measureStringWidthPt(wl, fonts.regular, linkFontSize, { baseDir: segBaseDir }) }]);
+        }
+        continue;
+      }
+      const addedW = currentRow.length > 0 ? sepWidth + segW : segW;
+      if (currentRow.length > 0 && currentRowWidth + addedW > printableWidth) {
+        linkRows.push(currentRow);
+        currentRow = [{ text: fullSeg, url: l.url.trim(), baseDir: segBaseDir, width: segW }];
+        currentRowWidth = segW;
+      } else {
+        currentRow.push({ text: fullSeg, url: l.url.trim(), baseDir: segBaseDir, width: segW });
+        currentRowWidth += addedW;
+      }
+    }
+    if (currentRow.length > 0) linkRows.push(currentRow);
+
+    for (const row of linkRows) {
+      const rowTotalW = row.reduce((acc, seg, idx) => acc + seg.width + (idx > 0 ? sepWidth : 0), 0);
+      y -= linkFontSize * 0.85;
+      // Visual placement of multiple link segments: right-to-left for RTL docs, left-to-right for LTR docs
+      const visualOrder = docDir === 'rtl' ? [...row].reverse() : row;
+      let rx = defaultAlign === 'right' ? Math.max(xLeft, xRight - rowTotalW) : xLeft;
+      for (let idx = 0; idx < visualOrder.length; idx++) {
+        if (idx > 0) {
+          drawSingleLine({
+            text: sepText,
+            weight: 'regular',
+            fontSizePt: linkFontSize,
+            colorRgb: COLOR_INK_SUBTLE,
+            left: rx,
+            right: xRight,
+            yBaseline: y,
+            align: 'left',
+            baseDir: 'ltr',
+            kind: 'links',
+            trackBand: false,
+          });
+          rx += sepWidth;
+        }
+        const seg = visualOrder[idx];
+        const drawn = drawSingleLine({
+          text: seg.text,
+          weight: 'regular',
+          fontSizePt: linkFontSize,
+          colorRgb: COLOR_LINK,
+          left: rx,
+          right: xRight,
+          yBaseline: y,
+          align: 'left',
+          baseDir: seg.baseDir,
+          kind: 'links',
+          trackBand: idx === 0,
+        });
+        curPage.annots.push({
+          url: seg.url,
+          rect: [
+            Number(drawn.startX.toFixed(2)),
+            Number((y - 2).toFixed(2)),
+            Number(Math.min(xRight, drawn.endX).toFixed(2)),
+            Number((y + linkFontSize + 1).toFixed(2)),
+          ],
+        });
+        rx += seg.width;
+      }
+      y -= (linkLeading - linkFontSize * 0.85);
+    }
+  }
+
+  // Subtle executive header separator
+  y -= 4;
+  drawRule(y, { colorRgb: COLOR_HEADER_ACCENT, lineWidth: 1.1 });
+  y -= 8;
+
+  // ---------------- Reusable Section & Block Renderers ----------------
+
+  const drawSectionHeading = (title, minFollowerPt = 28) => {
+    const h2FontSize = 10;
+    const headingBlockPt = 24;
+    // Keep heading with its first following content block (zero orphan headings!)
+    ensureSpace(headingBlockPt + minFollowerPt, { isHeading: true });
+    y -= 6;
+    y -= h2FontSize * 0.85;
+    drawSingleLine({
+      text: title,
+      weight: 'bold',
+      fontSizePt: h2FontSize,
+      colorRgb: COLOR_INK_PRIMARY,
+      yBaseline: y,
+      align: defaultAlign,
+      baseDir: docDir,
+      kind: 'h2',
+    });
+    y -= 4;
+    drawRule(y, { colorRgb: COLOR_RULE, lineWidth: 0.65 });
+    y -= 9;
+  };
+
+  const drawParagraph = (text, { fontSizePt = 9.5, leading = 13.5, colorRgb = COLOR_INK_BODY, weight = 'regular' } = {}) => {
+    const baseDir = resolveLineBaseDir(text, docDir);
+    const font = weight === 'bold' ? fonts.bold : fonts.regular;
+    const lines = wrapTextToWidth(text, font, fontSizePt, printableWidth, { baseDir });
+    for (const ln of lines) {
+      ensureSpace(leading);
+      y -= fontSizePt * 0.85;
+      drawSingleLine({
+        text: ln,
+        weight,
+        fontSizePt,
+        colorRgb,
+        yBaseline: y,
+        align: defaultAlign,
+        baseDir,
+        kind: 'p',
+      });
+      y -= (leading - fontSizePt * 0.85);
+    }
+    y -= 2;
+  };
+
+  const drawBullet = (text, { fontSizePt = 9.3, leading = 13.2 } = {}) => {
+    const baseDir = resolveLineBaseDir(text, docDir);
+    const indentPt = 12;
+    const bulletWidth = printableWidth - indentPt;
+    const lines = wrapTextToWidth(text, fonts.regular, fontSizePt, bulletWidth, { baseDir });
+    if (lines.length === 0) return;
+
+    // Keep first 2 lines of a bullet together if near bottom of page
+    ensureSpace(Math.min(lines.length, 2) * leading);
+
+    for (let i = 0; i < lines.length; i++) {
+      if (i > 0) ensureSpace(leading);
+      y -= fontSizePt * 0.85;
+      if (i === 0) {
+        if (docDir === 'rtl') {
+          drawSingleLine({
+            text: '•',
+            weight: 'bold',
+            fontSizePt,
+            colorRgb: COLOR_INK_MUTED,
+            left: xRight - indentPt,
+            right: xRight - 2,
+            yBaseline: y,
+            align: 'right',
+            baseDir: 'rtl',
+            kind: 'bullet-glyph',
+            trackBand: false,
+          });
+        } else {
+          drawSingleLine({
+            text: '•',
+            weight: 'bold',
+            fontSizePt,
+            colorRgb: COLOR_INK_MUTED,
+            left: xLeft + 2,
+            right: xLeft + indentPt,
+            yBaseline: y,
+            align: 'left',
+            baseDir: 'ltr',
+            kind: 'bullet-glyph',
+            trackBand: false,
+          });
+        }
+      }
+      drawSingleLine({
+        text: lines[i],
+        weight: 'regular',
+        fontSizePt,
+        colorRgb: COLOR_INK_BODY,
+        left: docDir === 'rtl' ? xLeft : xLeft + indentPt,
+        right: docDir === 'rtl' ? xRight - indentPt : xRight,
+        yBaseline: y,
+        align: defaultAlign,
+        baseDir,
+        kind: 'li',
+      });
+      y -= (leading - fontSizePt * 0.85);
+    }
+    y -= 1.2;
+  };
+
+  // ---------------- 2. Summary ----------------
+
+  if (draft.summary && String(draft.summary).trim()) {
+    drawSectionHeading(labels.summary, 28);
+    drawParagraph(String(draft.summary).trim());
+  }
+
+  // ---------------- 3. Core Skills ----------------
+
+  const skills = (Array.isArray(draft.skills) ? draft.skills : []).map(s => String(s || '').trim()).filter(Boolean);
+  if (skills.length > 0) {
+    drawSectionHeading(labels.skills, 22);
+    const sep = docDir === 'rtl' ? '  •  ' : '  •  ';
+    drawParagraph(skills.join(sep), { fontSizePt: 9.3, leading: 13.5 });
+  }
+
+  // ---------------- 4. Professional Experience ----------------
+
+  const experience = (Array.isArray(draft.experience) ? draft.experience : []).filter(r => r && (r.title || r.company));
+  if (experience.length > 0) {
+    drawSectionHeading(labels.experience, 36);
+    for (let rIdx = 0; rIdx < experience.length; rIdx++) {
+      const role = experience[rIdx];
+      const titleCompany = [role.title, role.company].map(s => String(s || '').trim()).filter(Boolean).join('  |  ');
+      const dateStr = String(role.date_range || '').trim();
+      const roleFontSize = 9.8;
+      const roleLeading = 13.5;
+      const dateFontSize = 8.8;
+      const roleDir = resolveLineBaseDir(titleCompany, docDir);
+      const dateBaseDir = ARABIC_CHAR_RE.test(dateStr) ? 'rtl' : 'ltr';
+      const dateW = dateStr ? measureStringWidthPt(dateStr, fonts.regular, dateFontSize, { baseDir: dateBaseDir }) : 0;
+      const titleW = measureStringWidthPt(titleCompany, fonts.bold, roleFontSize, { baseDir: roleDir });
+      const fitsSameRow = dateStr && (titleW + dateW + 16 <= printableWidth);
+
+      const firstBulletEst = Array.isArray(role.bullets) && role.bullets.length > 0 ? 15 : 0;
+      ensureSpace((fitsSameRow ? roleLeading : roleLeading * 2) + firstBulletEst + 4);
+      if (rIdx > 0) y -= 4;
+
+      if (fitsSameRow) {
+        y -= roleFontSize * 0.85;
+        if (docDir === 'rtl') {
+          drawSingleLine({
+            text: titleCompany,
+            weight: 'bold',
+            fontSizePt: roleFontSize,
+            colorRgb: COLOR_INK_PRIMARY,
+            left: xLeft + dateW + 12,
+            right: xRight,
+            yBaseline: y,
+            align: 'right',
+            baseDir: roleDir,
+            kind: 'h3',
+          });
+          drawSingleLine({
+            text: dateStr,
+            weight: 'regular',
+            fontSizePt: dateFontSize,
+            colorRgb: COLOR_INK_MUTED,
+            left: xLeft,
+            right: xLeft + dateW + 4,
+            yBaseline: y,
+            align: 'left',
+            baseDir: dateBaseDir,
+            kind: 'date',
+            trackBand: false,
+          });
+        } else {
+          drawSingleLine({
+            text: titleCompany,
+            weight: 'bold',
+            fontSizePt: roleFontSize,
+            colorRgb: COLOR_INK_PRIMARY,
+            left: xLeft,
+            right: xRight - dateW - 12,
+            yBaseline: y,
+            align: 'left',
+            baseDir: roleDir,
+            kind: 'h3',
+          });
+          drawSingleLine({
+            text: dateStr,
+            weight: 'regular',
+            fontSizePt: dateFontSize,
+            colorRgb: COLOR_INK_MUTED,
+            left: xRight - dateW - 4,
+            right: xRight,
+            yBaseline: y,
+            align: 'right',
+            baseDir: dateBaseDir,
+            kind: 'date',
+            trackBand: false,
+          });
+        }
+        y -= (roleLeading - roleFontSize * 0.85);
+      } else {
+        const titleLines = wrapTextToWidth(titleCompany, fonts.bold, roleFontSize, printableWidth, { baseDir: roleDir });
+        for (const ln of titleLines) {
+          ensureSpace(roleLeading);
+          y -= roleFontSize * 0.85;
+          drawSingleLine({
+            text: ln,
+            weight: 'bold',
+            fontSizePt: roleFontSize,
+            colorRgb: COLOR_INK_PRIMARY,
+            yBaseline: y,
+            align: defaultAlign,
+            baseDir: roleDir,
+            kind: 'h3',
+          });
+          y -= (roleLeading - roleFontSize * 0.85);
+        }
+        if (dateStr) {
+          ensureSpace(12);
+          y -= dateFontSize * 0.85;
+          drawSingleLine({
+            text: dateStr,
+            weight: 'regular',
+            fontSizePt: dateFontSize,
+            colorRgb: COLOR_INK_MUTED,
+            yBaseline: y,
+            align: defaultAlign,
+            baseDir: dateBaseDir,
+            kind: 'date',
+          });
+          y -= (12 - dateFontSize * 0.85);
+        }
+      }
+
+      y -= 1.5;
+      for (const b of (Array.isArray(role.bullets) ? role.bullets : [])) {
+        const cleanB = String(b || '').trim();
+        if (cleanB) drawBullet(cleanB);
+      }
+    }
+  }
+
+  // ---------------- 5. Selected Projects ----------------
+
+  const projects = (Array.isArray(draft.projects) ? draft.projects : []).filter(p => p && (p.title || p.description));
+  if (projects.length > 0) {
+    drawSectionHeading(labels.projects, 30);
+    for (const p of projects) {
+      const tech = p.tech ? ` (${String(p.tech).trim()})` : '';
+      const desc = p.description ? `: ${String(p.description).trim()}` : '';
+      const line = `${String(p.title || '').trim()}${tech}${desc}`.trim();
+      if (line) drawBullet(line);
+    }
+  }
+
+  // ---------------- 6. Certifications ----------------
+
+  const certifications = (Array.isArray(draft.certifications) ? draft.certifications : [])
+    .map(c => (typeof c === 'string' ? c.trim() : [c?.name, c?.issuer, c?.date].filter(Boolean).join(' — ').trim()))
+    .filter(Boolean);
+  if (certifications.length > 0) {
+    drawSectionHeading(labels.certifications, 24);
+    for (const cert of certifications) {
+      drawBullet(cert);
+    }
+  }
+
+  // ---------------- 7. Additional User-Confirmed Highlights ----------------
+
+  const additions = (Array.isArray(draft.user_confirmed_additions) ? draft.user_confirmed_additions : [])
+    .map(a => String(a || '').trim())
+    .filter(Boolean);
+  if (additions.length > 0) {
+    drawSectionHeading(labels.additions, 24);
+    for (const add of additions) {
+      drawBullet(add);
+    }
+  }
+
+  // ---------------- 8. Education ----------------
+
+  const education = (Array.isArray(draft.education) ? draft.education : [])
+    .map(ed => (typeof ed === 'string' ? ed.trim() : [ed?.degree, ed?.institution, ed?.end_date].filter(Boolean).join(', ').trim()))
+    .filter(Boolean);
+  if (education.length > 0) {
+    drawSectionHeading(labels.education, 24);
+    for (const ed of education) {
+      drawBullet(ed);
+    }
+  }
+
+  // ---------------- 9. Languages ----------------
+
+  const languages = (Array.isArray(draft.languages) ? draft.languages : [])
+    .map(l => String(l || '').trim())
+    .filter(Boolean);
+  if (languages.length > 0) {
+    drawSectionHeading(labels.languages, 20);
+    drawParagraph(languages.join('  •  '), { fontSizePt: 9.3, leading: 13 });
+  }
+
+  // Drop trailing blank page if any
   const nonEmptyPages = pages.filter(p => p.commands.length > 0);
   if (nonEmptyPages.length === 0) {
     throw new Error('resume_generation_failed: Rendered resume had zero printable content.');
   }
 
-  // Assemble valid PDF 1.4 object graph
+  // Add subtle page numbering footer on multi-page resumes
+  if (nonEmptyPages.length > 1) {
+    const totalP = nonEmptyPages.length;
+    for (let i = 0; i < totalP; i++) {
+      const savedPage = curPage;
+      curPage = nonEmptyPages[i];
+      const footerText = docDir === 'rtl' ? `صفحة ${i + 1} من ${totalP}` : `Page ${i + 1} of ${totalP}`;
+      drawSingleLine({
+        text: footerText,
+        weight: 'regular',
+        fontSizePt: 8,
+        colorRgb: COLOR_INK_SUBTLE,
+        left: xLeft,
+        right: xRight,
+        yBaseline: 20,
+        align: 'center',
+        baseDir: docDir,
+        kind: 'footer',
+        trackBand: false,
+      });
+      curPage = savedPage;
+    }
+  }
+
+  // ---------------- Assemble ISO 32000-1 PDF Object Graph ----------------
+
   const objects = [];
-  const addObj = (body) => {
-    objects.push(body);
+  const addObj = (bodyBufOrStr) => {
+    const buf = Buffer.isBuffer(bodyBufOrStr) ? bodyBufOrStr : Buffer.from(bodyBufOrStr, 'latin1');
+    objects.push(buf);
     return objects.length;
   };
+  const makeStreamObj = (dictFields, rawStreamBuf, { compress = true } = {}) => {
+    const payload = compress ? zlib.deflateSync(rawStreamBuf, { level: 9 }) : rawStreamBuf;
+    const filterPart = compress ? ' /Filter /FlateDecode' : '';
+    const header = Buffer.from(`<< ${dictFields}${filterPart} /Length ${payload.length} >>\nstream\n`, 'latin1');
+    const footer = Buffer.from('\nendstream', 'latin1');
+    return Buffer.concat([header, payload, footer]);
+  };
 
-  const catalogId = addObj(''); // 1 (placeholder)
-  const pagesId = addObj(''); // 2 (placeholder)
-  const fontRegularId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-  const fontBoldId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const catalogId = addObj(''); // 1
+  const pagesId = addObj(''); // 2
+
+  const embedFont = (font, tracker) => {
+    // Always include space CID so empty/minimal streams stay valid
+    const spaceGid = font.getGlyphId(0x20);
+    if (spaceGid > 0) {
+      tracker.allocCid(spaceGid, ' ');
+    }
+
+    const fontFileHeader = Buffer.from(
+      `<< /Length ${font.compressedBuffer.length} /Length1 ${font.rawBuffer.length} /Filter /FlateDecode >>\nstream\n`,
+      'latin1',
+    );
+    const fontFileId = addObj(Buffer.concat([fontFileHeader, font.compressedBuffer, Buffer.from('\nendstream', 'latin1')]));
+
+    const descriptorId = addObj(
+      `<< /Type /FontDescriptor /FontName /${font.postScriptName} /Flags 32 /FontBBox [${font.bbox.join(' ')}] /ItalicAngle ${font.italicAngle} /Ascent ${font.ascent} /Descent ${font.descent} /CapHeight ${font.capHeight} /StemV 80 /FontFile2 ${fontFileId} 0 R >>`,
+    );
+
+    const cidToGidBuf = buildCidToGidMapStream(tracker.cidToGid);
+    const cidToGidId = addObj(makeStreamObj('', cidToGidBuf, { compress: true }));
+
+    const wArray = buildCidWidthsArray(font, tracker.cidToGid);
+    const cidFontId = addObj(
+      `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${font.postScriptName} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descriptorId} 0 R /DW 500 /W ${wArray} /CIDToGIDMap ${cidToGidId} 0 R >>`,
+    );
+
+    const toUnicodeBuf = buildToUnicodeCMapStream(tracker.cidToLogical);
+    const toUnicodeId = addObj(makeStreamObj('', toUnicodeBuf, { compress: true }));
+
+    const type0Id = addObj(
+      `<< /Type /Font /Subtype /Type0 /BaseFont /${font.postScriptName} /Encoding /Identity-H /DescendantFonts [${cidFontId} 0 R] /ToUnicode ${toUnicodeId} 0 R >>`,
+    );
+    return type0Id;
+  };
+
+  const fontRegularId = embedFont(fonts.regular, regularTracker);
+  const fontBoldId = embedFont(fonts.bold, boldTracker);
 
   const pageIds = [];
   for (const p of nonEmptyPages) {
-    const streamData = p.commands.join('\n') + '\n';
-    const streamBytes = Buffer.from(streamData, 'latin1');
-    const contentId = addObj(`<< /Length ${streamBytes.length} >>\nstream\n${streamData}endstream`);
+    const contentBuf = Buffer.from(p.commands.join('\n') + '\n', 'latin1');
+    const contentId = addObj(makeStreamObj('', contentBuf, { compress: true }));
     const annotIds = [];
     for (const a of p.annots) {
       const safeUri = a.url.replace(/[()\\]/g, m => '\\' + m);
@@ -527,246 +1127,61 @@ export function renderNativeAsciiPdfBuffer(draft) {
     pageIds.push(pageId);
   }
 
-  objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
-  objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
+  objects[catalogId - 1] = Buffer.from(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`, 'latin1');
+  objects[pagesId - 1] = Buffer.from(
+    `<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`,
+    'latin1',
+  );
 
-  const chunks = ['%PDF-1.4\n'];
+  // PDF 1.4 binary header with high-byte comment per ISO 32000-1 §7.5.2
+  const parts = [Buffer.from([0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34, 0x0A, 0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A])];
   const offsets = [0];
-  let byteOffset = Buffer.byteLength(chunks[0], 'latin1');
+  let byteOffset = parts[0].length;
   for (let i = 0; i < objects.length; i++) {
     offsets.push(byteOffset);
-    const entry = `${i + 1} 0 obj\n${objects[i]}\nendobj\n`;
-    chunks.push(entry);
-    byteOffset += Buffer.byteLength(entry, 'latin1');
+    const prefix = Buffer.from(`${i + 1} 0 obj\n`, 'latin1');
+    const suffix = Buffer.from('\nendobj\n', 'latin1');
+    parts.push(prefix, objects[i], suffix);
+    byteOffset += prefix.length + objects[i].length + suffix.length;
   }
   const xrefOffset = byteOffset;
-  chunks.push(`xref\n0 ${objects.length + 1}\n`);
-  chunks.push('0000000000 65535 f \n');
+  const xrefLines = [
+    `xref\n0 ${objects.length + 1}\n`,
+    '0000000000 65535 f \n',
+  ];
   for (let i = 1; i <= objects.length; i++) {
-    chunks.push(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
+    xrefLines.push(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
   }
-  chunks.push(`trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
-  return Buffer.from(chunks.join(''), 'latin1');
+  xrefLines.push(`trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+  parts.push(Buffer.from(xrefLines.join(''), 'latin1'));
+
+  const buffer = Buffer.concat(parts);
+  const layoutMetrics = {
+    direction: docDir,
+    printable_width_pt: Number(printableWidth.toFixed(2)),
+    max_line_width_pt: Number(maxLineWidthPt.toFixed(2)),
+    overflow_count: overflowCount,
+    overlap_count: overlapCount,
+    orphan_heading_count: orphanHeadingCount,
+    page_count: nonEmptyPages.length,
+    margins_pt: { left: marginX, right: marginX, top: marginTop, bottom: marginBottom },
+  };
+
+  return {
+    buffer,
+    engine: NATIVE_PDF_ENGINE_ID,
+    page_count: nonEmptyPages.length,
+    page_dimensions: nonEmptyPages.map(() => ({ width: pageWidth, height: pageHeight })),
+    layout_metrics: layoutMetrics,
+    fonts_embedded: [fonts.regular.postScriptName, fonts.bold.postScriptName],
+  };
 }
 
-// ---------------- Chrome CDP Page.printToPDF (In-Memory Page.setDocumentContent) ----------------
-
-async function cdpRpcSession(wsUrl, fn, timeoutMs = 25000) {
-  if (typeof globalThis.WebSocket !== 'function') {
-    throw new Error('cdp_unavailable: Node.js built-in WebSocket is unavailable.');
-  }
-  const ws = new globalThis.WebSocket(wsUrl);
-  let nextId = 1;
-  const pending = new Map();
-
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = nextId++;
-    const timer = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error(`CDP timeout calling ${method}`));
-    }, timeoutMs);
-    pending.set(id, { resolve, reject, timer });
-    ws.send(JSON.stringify({ id, method, params }));
-  });
-
-  ws.addEventListener('message', (ev) => {
-    try {
-      const msg = JSON.parse(String(ev.data || ''));
-      if (typeof msg.id === 'number' && pending.has(msg.id)) {
-        const entry = pending.get(msg.id);
-        clearTimeout(entry.timer);
-        pending.delete(msg.id);
-        if (msg.error) entry.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
-        else entry.resolve(msg.result);
-      }
-    } catch { /* ignore */ }
-  });
-
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('CDP WebSocket connect timeout')), 10000);
-    ws.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
-    ws.addEventListener('error', (e) => { clearTimeout(timer); reject(new Error(e?.message || 'CDP WebSocket error')); }, { once: true });
-  });
-
-  try {
-    return await fn(send);
-  } finally {
-    for (const entry of pending.values()) clearTimeout(entry.timer);
-    pending.clear();
-    try { ws.close(); } catch { /* ignore */ }
-  }
+export function renderNativeResumePdfBuffer(draft, opts = {}) {
+  return renderNativeResumePdfWithMetrics(draft, opts).buffer;
 }
 
-export async function renderHtmlViaChromeCdpPdf(html, {
-  platform = process.platform,
-  env = process.env,
-  home = os.homedir(),
-  detectBrowserImpl = findLocalPdfBrowser,
-  timeoutMs = 30000,
-} = {}) {
-  const browser = detectBrowserImpl({ platform, env, home });
-  if (!browser) {
-    return { ok: false, reason: 'Local Chrome/Chromium/Edge binary not found for CDP Page.printToPDF.' };
-  }
-
-  const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), 'veycraft-cdp-pdf-'));
-  let child = null;
-  try {
-    // When HOME/USERPROFILE is redirected to an empty temp directory (e.g. isolated CI tests),
-    // Chrome's OS Keychain (macOS) and DPAPI/COM sandbox (Windows) can stall even though all
-    // browser state is isolated inside `--user-data-dir=${tmpProfile}`. Restore real OS home
-    // for Chrome's subprocess env only.
-    const spawnEnv = { ...env };
-    try {
-      const realOsHome = platform === 'win32'
-        ? ((env?.HOMEDRIVE && env?.HOMEPATH) ? path.join(env.HOMEDRIVE, env.HOMEPATH) : os.userInfo().homedir)
-        : os.userInfo().homedir;
-      if (realOsHome && fs.existsSync(realOsHome)) {
-        spawnEnv.HOME = realOsHome;
-        if (platform === 'win32') spawnEnv.USERPROFILE = realOsHome;
-      }
-    } catch { /* fallback to caller env */ }
-
-    child = spawn(
-      browser,
-      [
-        '--headless=new',
-        '--disable-gpu',
-        ...(platform === 'linux' && env?.CI === 'true' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
-        '--use-mock-keychain',
-        '--password-store=basic',
-        '--no-proxy-server',
-        '--disable-extensions',
-        '--disable-component-update',
-        '--disable-crash-reporter',
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--disable-background-networking',
-        '--disable-sync',
-        '--metrics-recording-only',
-        '--remote-debugging-port=0',
-        '--remote-debugging-address=127.0.0.1',
-        `--user-data-dir=${tmpProfile}`,
-        'about:blank',
-      ],
-      { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, env: spawnEnv },
-    );
-
-    const wsInfo = await new Promise((resolve, reject) => {
-      let stderrBuf = '';
-      let settled = false;
-      const finishResolve = (val) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(deadline);
-        clearInterval(poller);
-        resolve(val);
-      };
-      const finishReject = (err) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(deadline);
-        clearInterval(poller);
-        reject(err);
-      };
-      const checkActivePortFile = () => {
-        if (settled) return;
-        const activeFile = path.join(tmpProfile, 'DevToolsActivePort');
-        try {
-          if (!fs.existsSync(activeFile)) return;
-          const lines = fs.readFileSync(activeFile, 'utf8').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-          if (lines.length >= 2 && /^\d+$/.test(lines[0])) {
-            finishResolve({ port: Number(lines[0]) });
-          }
-        } catch {
-          // Transient EBUSY/EACCES/ENOENT while Chrome writes DevToolsActivePort on Windows — retry next tick.
-        }
-      };
-      const poller = setInterval(checkActivePortFile, 100);
-      const deadline = setTimeout(() => finishReject(new Error('Timed out waiting for headless Chrome DevTools port.')), 15000);
-      child.stderr?.on('data', (chunk) => {
-        stderrBuf += chunk.toString('utf8');
-        const m = stderrBuf.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//);
-        if (m) {
-          finishResolve({ port: Number(m[1]) });
-        }
-      });
-      child.once('exit', (code) => {
-        finishReject(new Error(`Headless Chrome exited prematurely (code=${code}).`));
-      });
-    });
-
-    const listRes = await fetch(`http://127.0.0.1:${wsInfo.port}/json/list`);
-    const targets = await listRes.json();
-    const pageTarget = (Array.isArray(targets) ? targets : []).find(t => t.type === 'page' && t.webSocketDebuggerUrl);
-    if (!pageTarget) {
-      throw new Error('Headless Chrome did not expose a page target for PDF rendering.');
-    }
-
-    const pdfOutcome = await cdpRpcSession(pageTarget.webSocketDebuggerUrl, async (send) => {
-      await send('Page.enable');
-      await send('Runtime.enable');
-      const frameTree = await send('Page.getFrameTree');
-      const frameId = frameTree?.frameTree?.frame?.id;
-      if (!frameId) throw new Error('Could not resolve CDP main frameId.');
-
-      await send('Page.setDocumentContent', { frameId, html });
-      const layoutMetrics = await send('Runtime.evaluate', {
-        expression: `Promise.resolve(document.fonts ? document.fonts.ready : null).then(() => ({
-          scrollWidth: document.documentElement ? document.documentElement.scrollWidth : 0,
-          clientWidth: document.documentElement ? document.documentElement.clientWidth : 0,
-          scrollHeight: document.documentElement ? document.documentElement.scrollHeight : 0,
-          textLen: document.body ? (document.body.innerText || '').trim().length : 0
-        }))`,
-        awaitPromise: true,
-        returnByValue: true,
-      });
-
-      const printed = await send('Page.printToPDF', {
-        printBackground: true,
-        preferCSSPageSize: true,
-        paperWidth: 8.27,
-        paperHeight: 11.69,
-        marginTop: 0.42,
-        marginBottom: 0.42,
-        marginLeft: 0.45,
-        marginRight: 0.45,
-        displayHeaderFooter: false,
-      });
-
-      if (!printed?.data) {
-        throw new Error('Page.printToPDF returned empty PDF data.');
-      }
-
-      return {
-        buffer: Buffer.from(printed.data, 'base64'),
-        layout: layoutMetrics?.result?.value || null,
-      };
-    }, timeoutMs);
-
-    return {
-      ok: true,
-      engine: 'chrome_cdp_print_to_pdf',
-      buffer: pdfOutcome.buffer,
-      layout: pdfOutcome.layout,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: err instanceof Error ? err.message : String(err),
-    };
-  } finally {
-    if (child && child.exitCode === null) {
-      if (platform === 'win32' && child.pid) {
-        try { spawnSync('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore', windowsHide: true, timeout: 3000 }); } catch { /* ignore */ }
-      }
-      try { child.kill('SIGKILL'); } catch { /* ignore */ }
-    }
-    try { fs.rmSync(tmpProfile, { recursive: true, force: true }); } catch { /* ignore */ }
-  }
-}
-
-// ---------------- PDF Structural, Text, Link & Visual Validation ----------------
+// ---------------- PDF Structural, Embedded-Font, Text & Link Validation ----------------
 
 export function extractPdfPageDimensions(buf) {
   const latin1 = buf.toString('latin1');
@@ -785,6 +1200,11 @@ export function extractPdfPageDimensions(buf) {
   return boxes;
 }
 
+export function hasEmbeddedTrueTypeFonts(buf) {
+  const latin1 = buf.toString('latin1');
+  return /\/FontFile2\b/.test(latin1) && /\/Subtype\s*\/Type0\b/.test(latin1) && /\/ToUnicode\b/.test(latin1);
+}
+
 export function extractPdfLinkAnnotations(buf) {
   const latin1 = buf.toString('latin1');
   const uris = new Set();
@@ -795,7 +1215,7 @@ export function extractPdfLinkAnnotations(buf) {
     }
   };
   scanTextForUris(latin1);
-  // Chrome/Skia PDFs often store Link annotation dictionaries inside FlateDecode /ObjStm streams
+  // Also inspect FlateDecode object streams if a third-party PDF uses /ObjStm
   let cursor = 0;
   while (cursor < buf.length) {
     const pos = latin1.indexOf('stream', cursor);
@@ -869,6 +1289,7 @@ export function validateResumePdf(pdfPath, expected = {}, {
 
   const dimensions = extractPdfPageDimensions(buf);
   const linkAnnotations = extractPdfLinkAnnotations(buf);
+  const embeddedFonts = hasEmbeddedTrueTypeFonts(buf);
 
   let extracted = null;
   try {
@@ -951,8 +1372,14 @@ export function validateResumePdf(pdfPath, expected = {}, {
   }
 
   if (layoutMetrics && isObj(layoutMetrics)) {
-    if (layoutMetrics.clientWidth > 0 && layoutMetrics.scrollWidth > layoutMetrics.clientWidth + 4) {
-      errors.push(`Visual layout horizontal clipping detected (scrollWidth=${layoutMetrics.scrollWidth} > clientWidth=${layoutMetrics.clientWidth}).`);
+    if (Number(layoutMetrics.overflow_count) > 0) {
+      errors.push(`Visual layout horizontal overflow detected (${layoutMetrics.overflow_count} line(s) exceeded printable width).`);
+    }
+    if (Number(layoutMetrics.overlap_count) > 0) {
+      errors.push(`Visual layout vertical line overlap detected (${layoutMetrics.overlap_count} overlapping band(s)).`);
+    }
+    if (Number(layoutMetrics.orphan_heading_count) > 0) {
+      errors.push(`Orphan section heading detected at page break (${layoutMetrics.orphan_heading_count}).`);
     }
   }
 
@@ -964,226 +1391,16 @@ export function validateResumePdf(pdfPath, expected = {}, {
     sha256: sha256Hex(buf),
     page_count: extracted?.pages || dimensions.length || 0,
     page_dimensions: dimensions,
+    embedded_fonts: embeddedFonts,
+    link_annotations: linkAnnotations,
     extracted_chars: extractedChars,
     extracted_words: extractedWords,
-    link_annotations: linkAnnotations,
     extracted_text: extractedText,
+    layout_metrics: layoutMetrics || null,
   };
 }
 
-// ---------------- Unified Synchronous/Async PDF Generation Entrypoint ----------------
-
-export async function generateAndValidateResumePdf({
-  draft,
-  pdfPath,
-  boundary = null,
-  home = os.homedir(),
-  expected = {},
-  preferEngine = 'auto',
-  platform = process.platform,
-  env = process.env,
-  detectBrowserImpl = findLocalPdfBrowser,
-  renderPdfImpl = null,
-} = {}) {
-  if (!isObj(draft)) {
-    return { ok: false, state: 'resume_generation_failed', error: 'generateAndValidateResumePdf requires a draft object.' };
-  }
-  const absPdfPath = path.resolve(pdfPath);
-  const effectiveBoundary = boundary ? path.resolve(boundary) : path.dirname(absPdfPath);
-  if (boundary && !isWithinDir(absPdfPath, effectiveBoundary)) {
-    return { ok: false, state: 'resume_generation_failed', error: `Refusing PDF output outside workspace boundary: ${pdfPath}` };
-  }
-  fs.mkdirSync(path.dirname(absPdfPath), { recursive: true });
-  refuseSymlink(path.dirname(absPdfPath), effectiveBoundary, home);
-
-  const auditText = collectDraftStringsForCharacterAudit(draft);
-  const unsupportedForNative = findUnsupportedNativePdfChars(auditText);
-  const requiresChromeForUnicode = unsupportedForNative.length > 0;
-  const html = buildInMemoryResumeHtml(draft);
-
-  let engineUsed = null;
-  let layoutMetrics = null;
-
-  try {
-    if (typeof renderPdfImpl === 'function') {
-      await renderPdfImpl({ html, draft, pdfPath: absPdfPath });
-      engineUsed = 'custom_renderer';
-    } else if (preferEngine === 'native') {
-      const pdfBuf = renderNativeAsciiPdfBuffer(draft);
-      writeAtomic(absPdfPath, pdfBuf, { mode: 0o600, boundary: effectiveBoundary, home });
-      engineUsed = 'native_pdf_writer';
-    } else {
-      const browser = detectBrowserImpl({ platform, env, home });
-      if (browser) {
-        const cdpRes = await renderHtmlViaChromeCdpPdf(html, { platform, env, home, detectBrowserImpl });
-        if (cdpRes.ok && cdpRes.buffer) {
-          writeAtomic(absPdfPath, cdpRes.buffer, { mode: 0o600, boundary: effectiveBoundary, home });
-          engineUsed = cdpRes.engine;
-          layoutMetrics = cdpRes.layout || null;
-        } else if (requiresChromeForUnicode || preferEngine === 'chrome') {
-          return {
-            ok: false,
-            state: 'resume_generation_failed',
-            error: `Chrome CDP Page.printToPDF failed (${cdpRes.reason || 'unknown error'}); refusing to generate a defective fallback for Unicode/Arabic or Chrome-required resume.`,
-          };
-        } else {
-          const pdfBuf = renderNativeAsciiPdfBuffer(draft);
-          writeAtomic(absPdfPath, pdfBuf, { mode: 0o600, boundary: effectiveBoundary, home });
-          engineUsed = 'native_pdf_writer';
-        }
-      } else if (requiresChromeForUnicode || preferEngine === 'chrome') {
-        const sample = unsupportedForNative.slice(0, 4).map(u => `${u.char} (${u.codepoint})`).join(', ');
-        return {
-          ok: false,
-          state: 'resume_generation_failed',
-          error: `Unsupported characters (${sample}) require Chrome CDP Page.printToPDF, but no local Chromium browser was detected.`,
-        };
-      } else {
-        const pdfBuf = renderNativeAsciiPdfBuffer(draft);
-        writeAtomic(absPdfPath, pdfBuf, { mode: 0o600, boundary: effectiveBoundary, home });
-        engineUsed = 'native_pdf_writer';
-      }
-    }
-  } catch (err) {
-    try { if (fs.existsSync(absPdfPath)) fs.unlinkSync(absPdfPath); } catch { /* ignore */ }
-    return {
-      ok: false,
-      state: 'resume_generation_failed',
-      error: err instanceof Error ? err.message : String(err),
-    };
-  }
-
-  if (!fs.existsSync(absPdfPath)) {
-    return {
-      ok: false,
-      state: 'resume_generation_failed',
-      error: `PDF renderer (${engineUsed || 'unknown'}) did not produce output at ${absPdfPath}.`,
-    };
-  }
-
-  const validation = validateResumePdf(absPdfPath, expected, {
-    boundary,
-    home,
-    layoutMetrics,
-  });
-
-  if (!validation.valid) {
-    try { fs.unlinkSync(absPdfPath); } catch { /* ignore */ }
-    return {
-      ok: false,
-      state: 'resume_validation_failed',
-      engine: engineUsed,
-      error: `PDF validation failed: ${validation.errors.join('; ')}`,
-      validation,
-    };
-  }
-
-  return {
-    ok: true,
-    state: 'resume_ready',
-    engine: engineUsed,
-    path: absPdfPath,
-    bytes: validation.bytes,
-    sha256: validation.sha256,
-    page_count: validation.page_count,
-    page_dimensions: validation.page_dimensions,
-    link_annotations: validation.link_annotations,
-    extracted_chars: validation.extracted_chars,
-    extracted_words: validation.extracted_words,
-    validation,
-  };
-}
-
-export function markdownToBaselineDraft(cvMarkdown) {
-  const lines = String(cvMarkdown || '').split(/\r?\n/);
-  let headline = 'Candidate Resume';
-  let summary = '';
-  const skills = [];
-  const experience = [];
-  const projects = [];
-  const education = [];
-  const verifiedLinks = [];
-  const contact = {};
-  let section = 'header';
-  let curRole = null;
-
-  for (const raw of lines) {
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
-    if (/^#\s+/.test(trimmed)) {
-      const h = trimmed.replace(/^#\s+/, '').trim();
-      if (headline === 'Candidate Resume' && h) {
-        headline = h;
-        contact.name = h;
-      }
-      continue;
-    }
-    if (/^##\s+/.test(trimmed)) {
-      const sName = trimmed.replace(/^##\s+/, '').trim().toLowerCase();
-      curRole = null;
-      if (/summary|profile|about/.test(sName)) section = 'summary';
-      else if (/skill|stack|competenc/.test(sName)) section = 'skills';
-      else if (/experience|work|employment|history/.test(sName)) section = 'experience';
-      else if (/project/.test(sName)) section = 'projects';
-      else if (/education|degree|academic/.test(sName)) section = 'education';
-      else section = 'other';
-      continue;
-    }
-    if (/^###\s+/.test(trimmed)) {
-      const h3 = trimmed.replace(/^###\s+/, '').trim();
-      if (section === 'experience') {
-        const parts = h3.split('|').map(x => x.trim());
-        const dateMatch = h3.match(/\(([^)]+)\)\s*$/);
-        curRole = {
-          title: parts[0] || h3,
-          company: (parts[1] || '').replace(/\([^)]+\)\s*$/, '').trim() || 'Employer',
-          date_range: dateMatch ? dateMatch[1] : 'Verified',
-          bullets: [],
-        };
-        experience.push(curRole);
-      }
-      continue;
-    }
-    if (section === 'header') {
-      const emailM = trimmed.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/);
-      if (emailM && !contact.email) contact.email = emailM[0];
-      const urlMatches = trimmed.match(/https?:\/\/[^\s|]+/g) || [];
-      for (const u of urlMatches) verifiedLinks.push({ label: 'Link', url: u });
-      if (!emailM && urlMatches.length === 0 && !trimmed.startsWith('**')) {
-        summary = summary ? `${summary} ${trimmed}` : trimmed;
-      } else if (trimmed.startsWith('**') && trimmed.endsWith('**')) {
-        headline = trimmed.replace(/^\*\*|\*\*$/g, '').trim();
-      }
-      continue;
-    }
-    const clean = trimmed.replace(/^[-*•]\s+/, '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').trim();
-    if (section === 'summary') {
-      summary = summary ? `${summary} ${clean}` : clean;
-    } else if (section === 'skills') {
-      skills.push(clean);
-    } else if (section === 'experience') {
-      if (curRole) curRole.bullets.push(clean);
-      else experience.push({ title: clean, company: '', date_range: '', bullets: [] });
-    } else if (section === 'projects') {
-      projects.push({ title: clean.split(':')[0].trim(), tech: '', description: clean });
-    } else if (section === 'education') {
-      education.push({ degree: clean, institution: '', end_date: '' });
-    } else {
-      summary = summary ? `${summary} ${clean}` : clean;
-    }
-  }
-
-  return {
-    headline,
-    contact,
-    verified_links: verifiedLinks,
-    summary,
-    skills,
-    experience,
-    projects,
-    education,
-  };
-}
+// ---------------- Unified Synchronous & Async Native PDF Generation Entrypoints ----------------
 
 export function generateAndValidateResumePdfSync({
   draft,
@@ -1191,10 +1408,6 @@ export function generateAndValidateResumePdfSync({
   boundary = null,
   home = os.homedir(),
   expected = {},
-  preferEngine = 'auto',
-  platform = process.platform,
-  env = process.env,
-  detectBrowserImpl = findLocalPdfBrowser,
   renderPdfImpl = null,
 } = {}) {
   if (!isObj(draft)) {
@@ -1208,74 +1421,21 @@ export function generateAndValidateResumePdfSync({
   fs.mkdirSync(path.dirname(absPdfPath), { recursive: true });
   refuseSymlink(path.dirname(absPdfPath), effectiveBoundary, home);
 
-  const auditText = collectDraftStringsForCharacterAudit(draft);
-  const unsupportedForNative = findUnsupportedNativePdfChars(auditText);
-  const requiresChromeForUnicode = unsupportedForNative.length > 0;
-  const html = buildInMemoryResumeHtml(draft);
-
-  let engineUsed = null;
+  let engineUsed = NATIVE_PDF_ENGINE_ID;
   let layoutMetrics = null;
 
   try {
     if (typeof renderPdfImpl === 'function') {
-      const res = renderPdfImpl({ html, draft, pdfPath: absPdfPath });
+      const res = renderPdfImpl({ draft, pdfPath: absPdfPath });
       if (res && typeof res.then === 'function') {
         throw new Error('Async renderPdfImpl is not supported in synchronous PDF pipeline; use generateAndValidateResumePdf().');
       }
       engineUsed = 'custom_renderer';
-    } else if (preferEngine === 'native') {
-      const pdfBuf = renderNativeAsciiPdfBuffer(draft);
-      writeAtomic(absPdfPath, pdfBuf, { mode: 0o600, boundary: effectiveBoundary, home });
-      engineUsed = 'native_pdf_writer';
     } else {
-      const browser = detectBrowserImpl({ platform, env, home });
-      if (browser) {
-        const selfFile = fileURLToPath(import.meta.url);
-        const proc = spawnSync(
-          process.execPath,
-          [selfFile, '--cdp-stdio'],
-          {
-            input: JSON.stringify({ html, browser }),
-            encoding: 'utf8',
-            timeout: 35000,
-            maxBuffer: 25 * 1024 * 1024,
-            windowsHide: true,
-          },
-        );
-        let cdpRes = null;
-        try {
-          cdpRes = proc.stdout ? JSON.parse(proc.stdout.trim()) : null;
-        } catch {
-          cdpRes = { ok: false, reason: proc.stderr?.trim() || `Chrome CDP bridge exited with status ${proc.status}` };
-        }
-        if (cdpRes?.ok && cdpRes.base64) {
-          const pdfBuf = Buffer.from(cdpRes.base64, 'base64');
-          writeAtomic(absPdfPath, pdfBuf, { mode: 0o600, boundary: effectiveBoundary, home });
-          engineUsed = cdpRes.engine || 'chrome_cdp_print_to_pdf';
-          layoutMetrics = cdpRes.layout || null;
-        } else if (requiresChromeForUnicode || preferEngine === 'chrome') {
-          return {
-            ok: false,
-            state: 'resume_generation_failed',
-            error: `Chrome CDP Page.printToPDF failed (${cdpRes?.reason || 'unknown error'}); refusing to generate a defective fallback for Unicode/Arabic or Chrome-required resume.`,
-          };
-        } else {
-          const pdfBuf = renderNativeAsciiPdfBuffer(draft);
-          writeAtomic(absPdfPath, pdfBuf, { mode: 0o600, boundary: effectiveBoundary, home });
-          engineUsed = 'native_pdf_writer';
-        }
-      } else if (requiresChromeForUnicode || preferEngine === 'chrome') {
-        const sample = unsupportedForNative.slice(0, 4).map(u => `${u.char} (${u.codepoint})`).join(', ');
-        return {
-          ok: false,
-          state: 'resume_generation_failed',
-          error: `Unsupported characters (${sample}) require Chrome CDP Page.printToPDF, but no local Chromium browser was detected.`,
-        };
-      } else {
-        const pdfBuf = renderNativeAsciiPdfBuffer(draft);
-        writeAtomic(absPdfPath, pdfBuf, { mode: 0o600, boundary: effectiveBoundary, home });
-        engineUsed = 'native_pdf_writer';
-      }
+      const rendered = renderNativeResumePdfWithMetrics(draft);
+      writeAtomic(absPdfPath, rendered.buffer, { mode: 0o600, boundary: effectiveBoundary, home });
+      engineUsed = rendered.engine;
+      layoutMetrics = rendered.layout_metrics;
     }
   } catch (err) {
     try { if (fs.existsSync(absPdfPath)) fs.unlinkSync(absPdfPath); } catch { /* ignore */ }
@@ -1320,32 +1480,174 @@ export function generateAndValidateResumePdfSync({
     sha256: validation.sha256,
     page_count: validation.page_count,
     page_dimensions: validation.page_dimensions,
+    embedded_fonts: validation.embedded_fonts,
     link_annotations: validation.link_annotations,
     extracted_chars: validation.extracted_chars,
     extracted_words: validation.extracted_words,
+    layout_metrics: validation.layout_metrics,
     validation,
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)) && process.argv.includes('--cdp-stdio')) {
-  const payloadRaw = fs.readFileSync(0, 'utf8');
-  const payload = JSON.parse(payloadRaw || '{}');
-  renderHtmlViaChromeCdpPdf(String(payload.html || ''), {
-    detectBrowserImpl: () => payload.browser || findLocalPdfBrowser(),
-  }).then((res) => {
-    if (res.ok && res.buffer) {
-      process.stdout.write(JSON.stringify({
-        ok: true,
-        engine: res.engine,
-        base64: res.buffer.toString('base64'),
-        layout: res.layout || null,
-      }));
-    } else {
-      process.stdout.write(JSON.stringify({ ok: false, reason: res.reason || 'Chrome CDP PDF failed.' }));
-      process.exitCode = 1;
+export async function generateAndValidateResumePdf({
+  draft,
+  pdfPath,
+  boundary = null,
+  home = os.homedir(),
+  expected = {},
+  renderPdfImpl = null,
+} = {}) {
+  if (typeof renderPdfImpl === 'function') {
+    if (!isObj(draft)) {
+      return { ok: false, state: 'resume_generation_failed', error: 'generateAndValidateResumePdf requires a draft object.' };
     }
-  }).catch((err) => {
-    process.stdout.write(JSON.stringify({ ok: false, reason: err instanceof Error ? err.message : String(err) }));
-    process.exitCode = 1;
-  });
+    const absPdfPath = path.resolve(pdfPath);
+    const effectiveBoundary = boundary ? path.resolve(boundary) : path.dirname(absPdfPath);
+    if (boundary && !isWithinDir(absPdfPath, effectiveBoundary)) {
+      return { ok: false, state: 'resume_generation_failed', error: `Refusing PDF output outside workspace boundary: ${pdfPath}` };
+    }
+    fs.mkdirSync(path.dirname(absPdfPath), { recursive: true });
+    refuseSymlink(path.dirname(absPdfPath), effectiveBoundary, home);
+    try {
+      await renderPdfImpl({ draft, pdfPath: absPdfPath });
+    } catch (err) {
+      try { if (fs.existsSync(absPdfPath)) fs.unlinkSync(absPdfPath); } catch { /* ignore */ }
+      return {
+        ok: false,
+        state: 'resume_generation_failed',
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+    const validation = validateResumePdf(absPdfPath, expected, { boundary: effectiveBoundary, home });
+    if (!validation.valid) {
+      try { fs.unlinkSync(absPdfPath); } catch { /* ignore */ }
+      return {
+        ok: false,
+        state: 'resume_validation_failed',
+        engine: 'custom_renderer',
+        error: `PDF validation failed: ${validation.errors.join('; ')}`,
+        validation,
+      };
+    }
+    return {
+      ok: true,
+      state: 'resume_ready',
+      engine: 'custom_renderer',
+      path: absPdfPath,
+      bytes: validation.bytes,
+      sha256: validation.sha256,
+      page_count: validation.page_count,
+      page_dimensions: validation.page_dimensions,
+      embedded_fonts: validation.embedded_fonts,
+      link_annotations: validation.link_annotations,
+      extracted_chars: validation.extracted_chars,
+      extracted_words: validation.extracted_words,
+      layout_metrics: validation.layout_metrics,
+      validation,
+    };
+  }
+  return generateAndValidateResumePdfSync({ draft, pdfPath, boundary, home, expected });
+}
+
+export function markdownToBaselineDraft(cvMarkdown) {
+  const lines = String(cvMarkdown || '').split(/\r?\n/);
+  let headline = 'Candidate Resume';
+  let summary = '';
+  const skills = [];
+  const experience = [];
+  const projects = [];
+  const certifications = [];
+  const education = [];
+  const languages = [];
+  const verifiedLinks = [];
+  const contact = {};
+  let section = 'header';
+  let curRole = null;
+
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (/^#\s+/.test(trimmed)) {
+      const h = trimmed.replace(/^#\s+/, '').trim();
+      if (headline === 'Candidate Resume' && h) {
+        headline = h;
+        contact.name = h;
+      }
+      continue;
+    }
+    if (/^##\s+/.test(trimmed)) {
+      const sName = trimmed.replace(/^##\s+/, '').trim().toLowerCase();
+      curRole = null;
+      if (/summary|profile|about|ملخص/.test(sName)) section = 'summary';
+      else if (/skill|stack|competenc|مهارات/.test(sName)) section = 'skills';
+      else if (/experience|work|employment|history|خبرة/.test(sName)) section = 'experience';
+      else if (/project|مشاريع/.test(sName)) section = 'projects';
+      else if (/certif|licens|شهادات/.test(sName)) section = 'certifications';
+      else if (/education|degree|academic|تعليم/.test(sName)) section = 'education';
+      else if (/language|لغات/.test(sName)) section = 'languages';
+      else section = 'other';
+      continue;
+    }
+    if (/^###\s+/.test(trimmed)) {
+      const h3 = trimmed.replace(/^###\s+/, '').trim();
+      if (section === 'experience') {
+        const parts = h3.split('|').map(x => x.trim());
+        const dateMatch = h3.match(/\(([^)]+)\)\s*$/);
+        curRole = {
+          title: parts[0] || h3,
+          company: (parts[1] || '').replace(/\([^)]+\)\s*$/, '').trim() || 'Employer',
+          date_range: dateMatch ? dateMatch[1] : 'Verified',
+          bullets: [],
+        };
+        experience.push(curRole);
+      }
+      continue;
+    }
+    if (section === 'header') {
+      const emailM = trimmed.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/);
+      if (emailM && !contact.email) contact.email = emailM[0];
+      const phoneM = trimmed.match(/(?:\+?\d[\d\s().-]{7,}\d)/);
+      if (phoneM && !contact.phone) contact.phone = phoneM[0].trim();
+      const urlMatches = trimmed.match(/https?:\/\/[^\s|]+/g) || [];
+      for (const u of urlMatches) verifiedLinks.push({ label: 'Link', url: u });
+      if (!emailM && !phoneM && urlMatches.length === 0 && !trimmed.startsWith('**')) {
+        summary = summary ? `${summary} ${trimmed}` : trimmed;
+      } else if (trimmed.startsWith('**') && trimmed.endsWith('**')) {
+        headline = trimmed.replace(/^\*\*|\*\*$/g, '').trim();
+      }
+      continue;
+    }
+    const clean = trimmed.replace(/^[-*•]\s+/, '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').trim();
+    if (section === 'summary') {
+      summary = summary ? `${summary} ${clean}` : clean;
+    } else if (section === 'skills') {
+      skills.push(clean);
+    } else if (section === 'experience') {
+      if (curRole) curRole.bullets.push(clean);
+      else experience.push({ title: clean, company: '', date_range: '', bullets: [] });
+    } else if (section === 'projects') {
+      projects.push({ title: clean.split(':')[0].trim(), tech: '', description: clean });
+    } else if (section === 'certifications') {
+      certifications.push(clean);
+    } else if (section === 'education') {
+      education.push({ degree: clean, institution: '', end_date: '' });
+    } else if (section === 'languages') {
+      languages.push(clean);
+    } else {
+      summary = summary ? `${summary} ${clean}` : clean;
+    }
+  }
+
+  return {
+    headline,
+    contact,
+    verified_links: verifiedLinks,
+    summary,
+    skills,
+    experience,
+    projects,
+    certifications,
+    education,
+    languages,
+  };
 }
