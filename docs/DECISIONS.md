@@ -15,6 +15,7 @@ Related: [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) · [`docs/execution-safety.md
 | D-04 | Local-first `logs/` ledger authority and one-way gated Notion sync | Accepted |
 | D-05 | Third-party CV workspace isolation and fail-closed tarball exclusion | Accepted |
 | D-06 | Check-only zero-dependency repo integrity & CI workflow hardening gate | Accepted |
+| D-07 | Local-first Freelance Mission Control CRM, intelligence & bookkeeping boundary | Accepted |
 
 ---
 
@@ -65,3 +66,11 @@ Related: [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) · [`docs/execution-safety.md
 - **Decision:** Enforce unified repo integrity, CI workflow hardening, syntax-check parity, secret/path hygiene, and computed doc-fact parity via `scripts/verify-repo-integrity.mjs` without altering existing CI invariants.
 - **Consequences:** Cross-platform deterministic checks run identically locally and in CI with zero external dependencies; new `bin/` or doc changes must keep CI and `ACCEPTANCE.md` facts synchronized.
 - **Related:** `scripts/verify-repo-integrity.mjs`, `evals/repo-integrity.test.mjs`, `.github/workflows/validate-repo.yml`.
+
+## D-07 Local-first Freelance Mission Control CRM, intelligence & bookkeeping boundary
+
+- **Context:** Freelance workflows previously relied on a flat Markdown table (`tracker/freelance-proposals.md`) without client evidence tracking, versioned proposal approval binding, delivery milestone/revision tracking, or multi-currency revenue analytics.
+- **Options considered:** (1) Duplicate Career Intelligence application ledgers or embed third-party CRM/payment SDKs. (2) Add a zero-dependency local-first store (`logs/freelance/mission-control.json`, schema v1.0) that reuses `bin/fs-safety.mjs` and `bin/job-matching.mjs`, enforces payload-bound human approval with edit invalidation, keeps payments strictly bookkeeping-only, and migrates `tracker/freelance-proposals.md` idempotently.
+- **Decision:** Keep freelance records separated from `logs/applications-log.json` under `logs/freelance/`, enforce strict state machines and explicit human approval before any proposal submission or commitment, keep client risk strictly evidence-based (zero fabricated trust scores), and restrict payment tracking to local bookkeeping.
+- **Consequences:** Preserves full compatibility with job-application workflows, `dry_run: true`, `approval_mode: approve_before_submit`, zero npm dependencies, and private gitignored storage while enabling end-to-end freelance operations.
+- **Related:** `docs/FREELANCE_MISSION_CONTROL.md`, `schemas/freelance-mission-control.schema.json`, `bin/freelance-store.mjs`, `bin/freelance-intelligence.mjs`, `bin/freelance-delivery.mjs`, `bin/freelance-cli.mjs`.

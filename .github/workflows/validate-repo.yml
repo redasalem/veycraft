@@ -249,6 +249,10 @@ jobs:
           node --check bin/fast-ops.mjs
           node --check bin/browser-payloads.mjs
           node --check bin/cdp-ops.mjs
+          node --check bin/freelance-store.mjs
+          node --check bin/freelance-intelligence.mjs
+          node --check bin/freelance-delivery.mjs
+          node --check bin/freelance-cli.mjs
           node --check scripts/verify-repo-integrity.mjs
           npm run pack:check
           node ./bin/cli.mjs --version --json

@@ -1,0 +1,492 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/redasalem/veycraft/schemas/freelance-mission-control.schema.json",
+  "title": "Veycraft Freelance Mission Control Store",
+  "description": "Local-first, zero-dependency structured store (logs/freelance/mission-control.json) for freelance opportunities, clients, proposals, conversations, follow-ups, delivery projects, bookkeeping payment records, and deterministic status histories.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "owner_scope",
+    "created_at",
+    "updated_at",
+    "opportunities",
+    "clients",
+    "proposals",
+    "conversations",
+    "projects",
+    "payments"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "owner_scope": { "const": "owner" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "opportunities": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/opportunity" }
+    },
+    "clients": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/client" }
+    },
+    "proposals": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/proposal" }
+    },
+    "conversations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/conversation" }
+    },
+    "projects": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/project" }
+    },
+    "payments": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/payment" }
+    }
+  },
+  "$defs": {
+    "opportunity_status": {
+      "enum": [
+        "discovered",
+        "evaluated",
+        "shortlisted",
+        "proposal_drafted",
+        "proposal_submitted",
+        "negotiating",
+        "won",
+        "lost",
+        "rejected",
+        "skipped",
+        "archived"
+      ]
+    },
+    "proposal_status": {
+      "enum": [
+        "draft",
+        "ready_for_approval",
+        "approved",
+        "submitted",
+        "shortlisted",
+        "negotiating",
+        "accepted",
+        "rejected",
+        "withdrawn",
+        "expired"
+      ]
+    },
+    "project_status": {
+      "enum": [
+        "onboarding",
+        "active",
+        "in_review",
+        "revision_requested",
+        "delivered",
+        "completed",
+        "on_hold",
+        "cancelled",
+        "disputed"
+      ]
+    },
+    "payment_status": {
+      "enum": [
+        "scheduled",
+        "invoiced",
+        "partial",
+        "paid",
+        "overdue",
+        "cancelled"
+      ]
+    },
+    "status_event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_id", "from_status", "to_status", "at", "source"],
+      "properties": {
+        "event_id": { "type": "string", "minLength": 1 },
+        "from_status": { "type": ["string", "null"] },
+        "to_status": { "type": "string", "minLength": 1 },
+        "at": { "type": "string", "format": "date-time" },
+        "source": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "min", "max", "currency", "period"],
+      "properties": {
+        "type": { "enum": ["fixed", "hourly", "retainer", "unknown"] },
+        "min": { "type": ["number", "null"], "minimum": 0 },
+        "max": { "type": ["number", "null"], "minimum": 0 },
+        "currency": { "type": ["string", "null"], "pattern": "^[A-Z]{3}$" },
+        "period": { "enum": ["project", "hour", "month", "unknown"] }
+      }
+    },
+    "opportunity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source_key",
+        "fingerprint",
+        "title",
+        "platform",
+        "category",
+        "status",
+        "required_skills",
+        "budget",
+        "status_history",
+        "provenance"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^fopp_[a-f0-9]{12}$" },
+        "source_key": { "type": "string", "minLength": 1 },
+        "fingerprint": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "platform": { "type": "string", "minLength": 1 },
+        "url": { "type": ["string", "null"] },
+        "category": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "required_skills": { "type": "array", "items": { "type": "string" } },
+        "budget": { "$ref": "#/$defs/budget" },
+        "deadline_days": { "type": ["integer", "null"], "minimum": 1 },
+        "deadline_at": { "type": ["string", "null"], "format": "date-time" },
+        "client_id": { "type": ["string", "null"], "pattern": "^fcli_[a-f0-9]{12}$" },
+        "status": { "$ref": "#/$defs/opportunity_status" },
+        "rejection_reason": { "type": ["string", "null"] },
+        "lost_reason": { "type": ["string", "null"] },
+        "intelligence": { "type": ["object", "null"] },
+        "status_history": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/status_event" }
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["created_at", "updated_at", "source", "migrated_from_legacy"],
+          "properties": {
+            "created_at": { "type": "string", "format": "date-time" },
+            "updated_at": { "type": "string", "format": "date-time" },
+            "source": { "type": "string", "minLength": 1 },
+            "migrated_from_legacy": { "type": "boolean" }
+          }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "client": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "platform", "evidence", "communication_channel", "created_at", "updated_at"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^fcli_[a-f0-9]{12}$" },
+        "name": { "type": "string", "minLength": 1 },
+        "platform": { "type": "string", "minLength": 1 },
+        "profile_url": { "type": ["string", "null"] },
+        "country": { "type": ["string", "null"] },
+        "communication_channel": { "enum": ["on_platform", "off_platform_requested", "unknown"] },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "payment_verified",
+            "hire_rate_pct",
+            "total_spent",
+            "total_spent_currency",
+            "past_hires",
+            "rating",
+            "review_count",
+            "verified_signals",
+            "risk_flags"
+          ],
+          "properties": {
+            "payment_verified": { "type": ["boolean", "null"] },
+            "hire_rate_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+            "total_spent": { "type": ["number", "null"], "minimum": 0 },
+            "total_spent_currency": { "type": ["string", "null"], "pattern": "^[A-Z]{3}$" },
+            "past_hires": { "type": ["integer", "null"], "minimum": 0 },
+            "rating": { "type": ["number", "null"], "minimum": 0, "maximum": 5 },
+            "review_count": { "type": ["integer", "null"], "minimum": 0 },
+            "account_created_at": { "type": ["string", "null"] },
+            "verified_signals": { "type": "array", "items": { "type": "string" } },
+            "risk_flags": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "notes": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "proposal_version": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "created_at", "text", "offered_price", "expected_delivery_days", "decision", "sha256"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "text": { "type": "string", "minLength": 1 },
+        "offered_price": { "type": ["number", "null"], "minimum": 0 },
+        "expected_delivery_days": { "type": ["integer", "null"], "minimum": 1 },
+        "decision": { "enum": ["draft", "revised", "approved", "submitted", "superseded", "withdrawn"] },
+        "notes": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "opportunity_id",
+        "status",
+        "pricing_model",
+        "currency",
+        "deliverables",
+        "exclusions",
+        "clarification_questions",
+        "negotiation_notes",
+        "versions",
+        "current_version",
+        "approval",
+        "status_history",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^fprp_[a-f0-9]{12}$" },
+        "opportunity_id": { "type": "string", "pattern": "^fopp_[a-f0-9]{12}$" },
+        "client_id": { "type": ["string", "null"], "pattern": "^fcli_[a-f0-9]{12}$" },
+        "status": { "$ref": "#/$defs/proposal_status" },
+        "offered_price": { "type": ["number", "null"], "minimum": 0 },
+        "pricing_model": { "enum": ["fixed", "hourly", "milestone", "retainer", "unknown"] },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "expected_delivery_days": { "type": ["integer", "null"], "minimum": 1 },
+        "expected_delivery_at": { "type": ["string", "null"], "format": "date-time" },
+        "deliverables": { "type": "array", "items": { "type": "string" } },
+        "exclusions": { "type": "array", "items": { "type": "string" } },
+        "clarification_questions": { "type": "array", "items": { "type": "string" } },
+        "negotiation_notes": { "type": "array", "items": { "type": "string" } },
+        "versions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/proposal_version" } },
+        "current_version": { "type": "integer", "minimum": 1 },
+        "approval": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required", "approved", "approved_at", "approval_payload_sha256", "approved_version", "invalidated_reason"],
+          "properties": {
+            "required": { "const": true },
+            "approved": { "type": "boolean" },
+            "approved_at": { "type": ["string", "null"], "format": "date-time" },
+            "approval_payload_sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+            "approved_version": { "type": ["integer", "null"], "minimum": 1 },
+            "invalidated_reason": { "type": ["string", "null"] }
+          }
+        },
+        "submitted_at": { "type": ["string", "null"], "format": "date-time" },
+        "submission_receipt": { "type": ["string", "null"] },
+        "status_history": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/status_event" }
+        },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "conversation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "opportunity_id", "direction", "channel", "summary", "response_type", "recorded_at", "follow_up"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^fmsg_[a-f0-9]{12}$" },
+        "opportunity_id": { "type": "string", "pattern": "^fopp_[a-f0-9]{12}$" },
+        "proposal_id": { "type": ["string", "null"], "pattern": "^fprp_[a-f0-9]{12}$" },
+        "client_id": { "type": ["string", "null"], "pattern": "^fcli_[a-f0-9]{12}$" },
+        "direction": { "enum": ["inbound", "outbound_draft", "outbound_sent", "note"] },
+        "channel": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string", "minLength": 1 },
+        "response_type": { "enum": ["question", "shortlist", "counter_offer", "acceptance", "rejection", "ghosted", "follow_up", "other"] },
+        "recorded_at": { "type": "string", "format": "date-time" },
+        "follow_up": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "due_at", "draft_text", "completed_at"],
+          "properties": {
+            "status": { "enum": ["none", "scheduled", "overdue", "completed", "cancelled"] },
+            "due_at": { "type": ["string", "null"], "format": "date-time" },
+            "draft_text": { "type": ["string", "null"] },
+            "completed_at": { "type": ["string", "null"], "format": "date-time" }
+          }
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "opportunity_id",
+        "proposal_id",
+        "title",
+        "platform",
+        "category",
+        "status",
+        "agreement",
+        "milestones",
+        "tasks",
+        "revisions",
+        "completion_evidence",
+        "status_history",
+        "closure",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^fproj_[a-f0-9]{12}$" },
+        "opportunity_id": { "type": "string", "pattern": "^fopp_[a-f0-9]{12}$" },
+        "proposal_id": { "type": "string", "pattern": "^fprp_[a-f0-9]{12}$" },
+        "client_id": { "type": ["string", "null"], "pattern": "^fcli_[a-f0-9]{12}$" },
+        "title": { "type": "string", "minLength": 1 },
+        "platform": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "minLength": 1 },
+        "status": { "$ref": "#/$defs/project_status" },
+        "agreement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scope_summary",
+            "deliverables",
+            "exclusions",
+            "agreed_price",
+            "currency",
+            "pricing_model",
+            "start_at",
+            "estimated_delivery_at",
+            "actual_delivery_at",
+            "revision_limit",
+            "terms_notes"
+          ],
+          "properties": {
+            "scope_summary": { "type": "string", "minLength": 1 },
+            "deliverables": { "type": "array", "items": { "type": "string" } },
+            "exclusions": { "type": "array", "items": { "type": "string" } },
+            "agreed_price": { "type": ["number", "null"], "minimum": 0 },
+            "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+            "pricing_model": { "enum": ["fixed", "hourly", "milestone", "retainer", "unknown"] },
+            "start_at": { "type": "string", "format": "date-time" },
+            "estimated_delivery_at": { "type": ["string", "null"], "format": "date-time" },
+            "actual_delivery_at": { "type": ["string", "null"], "format": "date-time" },
+            "revision_limit": { "type": ["integer", "null"], "minimum": 0 },
+            "terms_notes": { "type": "string" }
+          }
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "status", "currency"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "title": { "type": "string", "minLength": 1 },
+              "due_at": { "type": ["string", "null"], "format": "date-time" },
+              "amount": { "type": ["number", "null"], "minimum": 0 },
+              "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+              "status": { "enum": ["pending", "in_progress", "submitted", "approved", "paid"] },
+              "completed_at": { "type": ["string", "null"], "format": "date-time" },
+              "notes": { "type": "string" }
+            }
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "status"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "milestone_id": { "type": ["string", "null"] },
+              "title": { "type": "string", "minLength": 1 },
+              "status": { "enum": ["todo", "in_progress", "done", "blocked"] },
+              "deliverable_ref": { "type": ["string", "null"] },
+              "completed_at": { "type": ["string", "null"], "format": "date-time" }
+            }
+          }
+        },
+        "revisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "round", "requested_at", "feedback", "scope_impact", "status"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "round": { "type": "integer", "minimum": 1 },
+              "requested_at": { "type": "string", "format": "date-time" },
+              "feedback": { "type": "string", "minLength": 1 },
+              "scope_impact": { "enum": ["in_scope", "out_of_scope", "unknown"] },
+              "status": { "enum": ["open", "addressed", "approved"] },
+              "resolved_at": { "type": ["string", "null"], "format": "date-time" }
+            }
+          }
+        },
+        "completion_evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "type", "reference", "summary", "verified_at"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "type": { "enum": ["deliverable_file", "repository_commit", "staging_url", "client_signoff", "handoff_note", "other"] },
+              "reference": { "type": "string", "minLength": 1 },
+              "summary": { "type": "string", "minLength": 1 },
+              "verified_at": { "type": "string", "format": "date-time" }
+            }
+          }
+        },
+        "status_history": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/status_event" }
+        },
+        "closure": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["closed_at", "outcome"],
+          "properties": {
+            "closed_at": { "type": "string", "format": "date-time" },
+            "outcome": { "enum": ["completed", "cancelled", "disputed"] },
+            "client_satisfaction_note": { "type": "string" },
+            "lessons_learned": { "type": "string" }
+          }
+        },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "payment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "project_id", "amount", "amount_paid", "currency", "status", "bookkeeping_only", "created_at", "updated_at"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^fpay_[a-f0-9]{12}$" },
+        "project_id": { "type": "string", "pattern": "^fproj_[a-f0-9]{12}$" },
+        "milestone_id": { "type": ["string", "null"] },
+        "amount": { "type": "number", "exclusiveMinimum": 0 },
+        "amount_paid": { "type": "number", "minimum": 0 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "status": { "$ref": "#/$defs/payment_status" },
+        "bookkeeping_only": { "const": true },
+        "invoiced_at": { "type": ["string", "null"], "format": "date-time" },
+        "due_at": { "type": ["string", "null"], "format": "date-time" },
+        "paid_at": { "type": ["string", "null"], "format": "date-time" },
+        "method_note": { "type": "string" },
+        "reference_note": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}
