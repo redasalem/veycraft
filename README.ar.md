@@ -8,7 +8,7 @@
 
 [![npm version](https://img.shields.io/npm/v/veycraft?color=cb3837&logo=npm)](https://www.npmjs.com/package/veycraft)
 [![CI](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml/badge.svg?branch=main)](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml)
-[![Release v3.1.1](https://img.shields.io/badge/release-v3.1.1-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.1.1)
+[![Release v3.2.0](https://img.shields.io/badge/release-v3.2.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.2.0)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](package.json)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -83,6 +83,12 @@ npm install -g veycraft && veycraft init
 ### المتابعة المحلية وأدوات المنظومة
 - **تتبع المتابعات محليًا (`veycraft followup`):** يدير حالات المتابعة (`scheduled`, `due`, `completed`, `postponed`, `not_needed`) بناءً على `follow_up_days` أو تاريخ يحدده المستخدم فقط — بدون خدمة خلفية وبدون إرسال رسائل تلقائية.
 - **لوحة تحكم محلية وخادم MCP أصيل:** يضم واجهة ويب محلية على `127.0.0.1` (`veycraft ui`)، وخادم MCP للقراءة فقط بـ 8 أدوات عبر `stdio` (`veycraft mcp`)، و56 مهارة Markdown تشمل تخصيص السيرة وتحسين LinkedIn وبناء البورتفوليو والعمل الحر وإدارة GitHub بدون استنساخ ([`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md)).
+
+### مركز قيادة العمل الحر (`veycraft freelance`)
+- **نظام CRM محلي للعمل الحر (`bin/freelance-store.mjs`):** يسجّل فرص العمل الحر ويزيل التكرار عبر المصادر، ويوثّق أدلة العملاء، ويسجّل الردود والمتابعات، ويحفظ مسودات العروض بإصدارات متتابعة داخل تخزين خاص مستبعد من Git (`logs/freelance/mission-control.json`) مع قفل كاتب واحد ونسخ احتياطية واستعادة آمنة، بالإضافة إلى ترحيل آمن وغير مكرر من السجل القديم `tracker/freelance-proposals.md` عبر `veycraft freelance migrate --dry-run | --apply`.
+- **ذكاء تقييم الفرص ومخاطر العملاء (`bin/freelance-intelligence.mjs`):** يطابق متطلبات المشاريع مع مهاراتك المؤكدة، ويحدد النواقص والغموض، ويفحص جدوى الميزانية مقارنة بالحد الأدنى، ويرصد المواعيد غير الواقعية والمتطلبات المشبوهة أو محاولات حقن الأوامر، ويقيّم مخاطر العميل بناءً على الأدلة المسجّلة فقط دون اختلاق درجات ثقة.
+- **إعداد العروض والتسعير والموافقة البشرية (`veycraft freelance draft`, `proposal review|approve|submit`):** يولّد مسودات عروض واضحة خالية من العبارات المكررة مع تقديرات تسعير وتسليم ومخرجات واستثناءات وأسئلة توضيحية وتوجيهات تفاوض استشارية. يتطلب كل إرسال خارجي موافقة بشرية صريحة مربوطة ببصمة SHA-256 للحمولة، وأي تعديل على المسودة يبطل الموافقة السابقة تلقائيًا.
+- **إدارة التسليم والدفاتر المحاسبية وتحليلات الأعمال (`bin/freelance-delivery.mjs`):** يدير اتفاقيات المشاريع المقبولة، والمراحل (Milestones)، والمهام والمخرجات، وجولات التعديلات وملاحظات العميل، وأدلة التسليم، وسجلات الدفعات المحاسبية متعددة العملات، وتحليلات الأعمال وتقارير Markdown (`veycraft freelance analytics`, `report`) مع الفصل التام بين الحقائق المسجّلة والتقديرات والبيانات الناقصة ([`docs/FREELANCE_MISSION_CONTROL.md`](docs/FREELANCE_MISSION_CONTROL.md)).
 
 ---
 
@@ -249,6 +255,7 @@ flowchart TD
 - **إيصالات الإطارات الخارجية أو البريد الإلكتروني فقط:** يفحص التحقق بعد الإرسال محتوى الصفحة المعروض عبر CDP؛ فإذا ظهر التأكيد داخل إطار خارجي فقط أو أُرسل عبر البريد الإلكتروني دون رسالة في الصفحة، يُصنّف بتحفظ كـ `submitted_unconfirmed` أو `submission_uncertain` حتى يؤكده المستخدم.
 - **المخاطر المتبقية لصلاحيات NTFS ACL على Windows:** تستخدم الملفات الخاصة وسجلات المحاولات والموافقات والإيصالات صلاحيات POSIX `mode: 0o600` على Linux وmacOS. على نظام Windows NTFS، لا يطبّق Node.js `0o600` قوائم تحكم وصول مخصصة (`icacls`) لكل ملف، لذا يعتمد العزل على الأجهزة متعددة المستخدمين على حدود ملف تعريف مستخدم Windows إلى جانب `.gitignore` وخطافات pre-commit وفحص `pack:check`.
 - **ملفات PDF الممسوحة ضوئيًا والمتابعات المحلية:** تُحجب ملفات PDF المكونة من صور فقط عن الاستيراد الصامت الفارغ (استخدم OCR محليًا أو قدّم ملفًا نصيًا بصيغة PDF/DOCX/Markdown). وأمر `veycraft followup` محلي بالكامل ولا يرسل بريدًا أو رسائل تلقائيًا.
+- **حدود مركز قيادة العمل الحر (`veycraft freelance`):** يعتمد ذكاء تقييم الفرص ومخاطر العملاء وإعداد العروض حاليًا على قواعد محلية حتمية وليس على استدعاءات حية لنماذج LLM خارجية. لا تنفّذ أوامر الـ CRM تصفحًا تلقائيًا للمنصات أو إرسال عروض أو التزامات تفاوض تلقائية (إرسال أي عرض خارجي يتطلب موافقة بشرية صريحة ويلتزم بـ `dry_run: true`). وسجلات المدفوعات محصورة في التوثيق المحاسبي المحلي فقط (`bookkeeping_only: true`) دون بوابات دفع أو حفظ محافظ أو تحويلات عملات رقمية أو تحويل عملات تلقائي.
 
 ### وكلاء البرمجة المدعومون
 يعمل مع **Claude Code** و**Gemini CLI** و**OpenAI Codex CLI** و**Cursor** و**Windsurf** و**GitHub Copilot / VS Code** و**Antigravity** ومضيفي **MCP** (بالإضافة إلى Cline وRoo Code وOpenCode وAWS Kiro وJetBrains Junie وZed وGoose وAider — راجع [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)).
@@ -271,11 +278,13 @@ npm run prepublishOnly
 
 </div>
 
-نتائج التحقق الفعلية للإصدار `v3.1.1`:
+نتائج التحقق الفعلية للإصدار `v3.2.0`:
 - **حزمة التقييم الحتمية:** نجاح `20/20` في الاختبار المرجعي و`20/20` في اختبار المخرجات الحية.
-- **مصفوفة رحلات العمل والتكامل مع Chrome (`eval --journeys`):** نجاح `240/240` اختبارًا.
+- **اختبارات الوحدات والتكامل مع Chrome (`npm run test:unit`):** نجاح `233/233` اختبارًا.
+- **مصفوفة رحلات العمل والتكامل الكاملة (`eval --journeys`):** نجاح `249/249` اختبارًا.
+- **بوابة سلامة المستودع (`node scripts/verify-repo-integrity.mjs`):** فحص `336` ملفًا دون أي ملاحظات (`0` findings).
 - **فحوصات CI عبر الأنظمة (`validate-repo.yml`):** نجاح `validate` و`cli-smoke` على `ubuntu-latest` و`macos-latest` و`windows-latest` (بما في ذلك اختبارات `init` و`doctor` و`eval` و`mcp` في مجلدات معزولة).
-- **سلامة الحزمة (`npm run pack:check`):** `276` ملفًا، `0` تبعيات تشغيل، `0` تبعيات تطوير، و`0` ملفات خاصة.
+- **سلامة الحزمة (`npm run pack:check`):** `284` ملفًا، `0` تبعيات تشغيل، `0` تبعيات تطوير، و`0` ملفات خاصة.
 
 ---
 
@@ -324,8 +333,8 @@ veycraft/
 
 ## الوثائق والروابط
 
-- **الحزمة والإصدارات:** [npm (`veycraft@3.1.1`)](https://www.npmjs.com/package/veycraft) · [الإصدار `v3.1.1`](https://github.com/redasalem/veycraft/releases/tag/v3.1.1) · [جميع الإصدارات](https://github.com/redasalem/veycraft/releases) · [سجل التغييرات](CHANGELOG.md)
-- **الأدلة:** [`AGENTS.md`](AGENTS.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/execution-safety.md`](docs/execution-safety.md) · [`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md) · [`docs/chat-commands.md`](docs/chat-commands.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/AGENT_QUEUE_PLAYBOOK.md`](docs/AGENT_QUEUE_PLAYBOOK.md) · [`mcp/README.md`](mcp/README.md) · [`PLATFORMS.md`](PLATFORMS.md)
+- **الحزمة والإصدارات:** [npm (`veycraft@3.2.0`)](https://www.npmjs.com/package/veycraft) · [الإصدار `v3.2.0`](https://github.com/redasalem/veycraft/releases/tag/v3.2.0) · [جميع الإصدارات](https://github.com/redasalem/veycraft/releases) · [سجل التغييرات](CHANGELOG.md)
+- **الأدلة:** [`AGENTS.md`](AGENTS.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/FREELANCE_MISSION_CONTROL.md`](docs/FREELANCE_MISSION_CONTROL.md) · [`docs/execution-safety.md`](docs/execution-safety.md) · [`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md) · [`docs/chat-commands.md`](docs/chat-commands.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/AGENT_QUEUE_PLAYBOOK.md`](docs/AGENT_QUEUE_PLAYBOOK.md) · [`mcp/README.md`](mcp/README.md) · [`PLATFORMS.md`](PLATFORMS.md)
 - **الدعم والبلاغات:** [مشكلات GitHub](https://github.com/redasalem/veycraft/issues) · [المعاينة التفاعلية](https://redasalem.github.io/veycraft/) · [`HIRED.md`](HIRED.md)
 
 ## الرخصة والأصل
