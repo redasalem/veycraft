@@ -6,7 +6,7 @@
 
 [![npm version](https://img.shields.io/npm/v/veycraft?color=cb3837&logo=npm)](https://www.npmjs.com/package/veycraft)
 [![CI](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml/badge.svg?branch=main)](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml)
-[![Release v3.2.0](https://img.shields.io/badge/release-v3.2.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.2.0)
+[![Release v3.3.0](https://img.shields.io/badge/release-v3.3.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.3.0)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](package.json)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -226,6 +226,7 @@ Safety controls are enforced in code (`bin/submission-engine.mjs`, `bin/cdp-ops.
 - **Windows NTFS ACL residual risk:** Private logs, attempt journals, approvals, receipts, and session metadata use POSIX `mode: 0o600` on Linux and macOS. On Windows NTFS, Node.js `0o600` does not apply restrictive per-file NTFS ACLs (`icacls`), so multi-user Windows host isolation relies on the OS user-profile boundary alongside `.gitignore`, pre-commit hooks, and `pack:check`.
 - **Scanned PDFs & local-only follow-ups:** Image-only PDF resumes are rejected from silent empty ingestion (run local OCR or supply text-based PDF/DOCX/Markdown). `veycraft followup` is strictly local and never sends emails or messages.
 - **Freelance Mission Control boundaries:** Opportunity, client risk, and proposal intelligence currently use deterministic local rules rather than live external LLM API calls. CRM commands perform no automatic marketplace browsing, external proposal submission, or negotiation commitments (external proposal submission always requires explicit user approval and respects `dry_run: true`). Payment records are strictly local bookkeeping (`bookkeeping_only: true`) with no payment gateway, wallet custody, cryptocurrency transfer, or automated currency conversion.
+- **Offline Gmail Career Intelligence Foundation (`veycraft gmail`):** Ships as an offline-validated foundation (`gwscli v1.0.6` contract validation, Unicode-safe HTML DOM sanitizer, opportunity/response classification, and in-memory `observed -> proposed -> confirmed | dismissed` lifecycle). Real Gmail-derived persistence (`logs/gmail/events.json`) and automatic transfers to `logs/applications-log.json` remain hard-disabled behind `PRIVACY_REVIEW_GATE` pending Google data-retention/Limited Use review; no live Gmail OAuth login, mailbox reading, or external AI email forwarding is enabled (`external_ai_processing_opt_in: false`, `gmail_mcp` deferred), and standalone CLI lifecycle commands report `cross_process_supported: false` while persistence is disabled.
 
 ### Supported AI Coding Agents
 Works alongside **Claude Code**, **Gemini CLI**, **OpenAI Codex CLI**, **Cursor**, **Windsurf**, **GitHub Copilot / VS Code**, **Antigravity**, and **MCP Hosts** (plus Cline, Roo Code, OpenCode, AWS Kiro, JetBrains Junie, Zed, Goose, and Aider — see [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)).
@@ -244,7 +245,7 @@ npm run test:unit
 npm run prepublishOnly
 ```
 
-Verified `v3.2.0` test & package results:
+Verified `v3.3.0` test & package results:
 - **Deterministic skill eval harness:** `20/20` baseline assertions and `20/20` live fixture assertions passing.
 - **Unit & real-Chrome integration tests (`npm run test:unit`):** `277/277` passing.
 - **Synthetic journey & full integration matrix (`eval --journeys`):** `293/293` passing.
@@ -295,7 +296,7 @@ Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md), [`ACCEPT
 
 ## Documentation and Links
 
-- **Package & Releases:** [npm (`veycraft@3.2.0`)](https://www.npmjs.com/package/veycraft) · [Release `v3.2.0`](https://github.com/redasalem/veycraft/releases/tag/v3.2.0) · [All Releases](https://github.com/redasalem/veycraft/releases) · [Changelog](CHANGELOG.md)
+- **Package & Releases:** [npm (`veycraft@3.3.0`)](https://www.npmjs.com/package/veycraft) · [Release `v3.3.0`](https://github.com/redasalem/veycraft/releases/tag/v3.3.0) · [All Releases](https://github.com/redasalem/veycraft/releases) · [Changelog](CHANGELOG.md)
 - **Guides:** [`AGENTS.md`](AGENTS.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/FREELANCE_MISSION_CONTROL.md`](docs/FREELANCE_MISSION_CONTROL.md) · [`docs/execution-safety.md`](docs/execution-safety.md) · [`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md) · [`docs/chat-commands.md`](docs/chat-commands.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/AGENT_QUEUE_PLAYBOOK.md`](docs/AGENT_QUEUE_PLAYBOOK.md) · [`mcp/README.md`](mcp/README.md) · [`PLATFORMS.md`](PLATFORMS.md)
 - **Support & Issues:** [GitHub Issues](https://github.com/redasalem/veycraft/issues) · [Interactive Demo](https://redasalem.github.io/veycraft/) · [`HIRED.md`](HIRED.md)
 

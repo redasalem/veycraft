@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-06 — Native PDF CV Engine, Intelligent CV Tailoring & Offline Gmail Career Intelligence Foundation
+
+### Added & Changed
+- **Genuine Native PDF CV Engine (`bin/pdf-engine.mjs`, `bin/pdf-ttf.mjs`, `bin/pdf-bidi.mjs`, `bin/fonts/`):**
+  - Replaced HTML/Chrome `Page.printToPDF` CV rendering with a zero-dependency native vector PDF engine embedding OFL-1.1 `IBM Plex Sans Arabic` (Regular & Bold) as `CIDFontType2` with `/ToUnicode` CMaps.
+  - Added full Arabic contextual shaping (including Lam-Alef ligatures and Tanwin), UAX #9 Bidirectional layout, distinct CID parenthesis mirroring without `/ToUnicode` extraction collisions, clickable `/URI` link annotations, multi-page pagination, and layout overflow/overlap/orphan-heading checks (`evals/native-pdf-engine.test.mjs`).
+- **Evidence-Grounded Intelligent CV Tailoring Engine (`bin/cv-intelligence.mjs`, `bin/cv-tailor.mjs`, `bin/job-triage.mjs`, `schemas/tailored-cv-draft.schema.json`, `skills/03-tailor-resume-and-verify.md`, `skills/27-universal-cv-builder.md`):**
+  - Separated deterministic evidence dossier preparation (`prepare`) from role-specific `authoredDraft` authoring and strict ground-truth validation + native PDF rendering (`render`), enforcing zero fabricated metrics, zero unverified skills, and anti-slop hygiene (`evals/cv-tailoring-benchmarks.test.mjs`).
+- **Offline Gmail Career Intelligence Foundation (`veycraft gmail`, `bin/gmail-policy.mjs`, `bin/gmail-sanitizer.mjs`, `bin/gmail-provider.mjs`, `bin/gmail-intel.mjs`, `bin/gmail-lifecycle.mjs`, `schemas/gmail-policy.schema.json`, `schemas/gmail-sync-state.schema.json`):**
+  - Implemented `gwscli` local provider adapter aligned with real `gwscli v1.0.6.1026726559` contracts (strict 4-command read-only allowlist `list_labels`, `search_threads`, `get_message`, `get_thread`, granular read-only scopes `gmail.messages.readonly` / `gmail.labels.readonly` / `gmail.readonly`, `Recommended Minimal Scopes:` parsing, standard JSON Schema `--schema` + `--help` flag validation, camelCase CLI flags/responses, empty `{}` handling, and DLP `nextPageToken` pagination).
+  - Added Unicode-safe Arabic/Persian/multilingual sanitizer (preserving ZWNJ/ZWJ/LRM/RLM/ALM while stripping BiDi overrides and Unicode Tag smuggling) and a zero-dependency finite-state HTML DOM visibility auditor that fails closed on hidden CSS/HTML and prompt injection.
+  - Added offline-only Track A (Job Opportunity Discovery + cross-newsletter deduplication + SSRF/malicious URL blocking), Track B (9-class Employer Response Intelligence), capability-aware correlation, and an in-memory 4-state event lifecycle (`observed -> proposed -> confirmed | dismissed`) with non-bypassable `PRIVACY_REVIEW_GATE` (`evals/gmail-stage1.test.mjs`, `evals/gmail-stage2a.test.mjs`, `evals/gmail-stage2b.test.mjs`).
+
+### Operational Boundaries & Known Limitations (Gmail Career Intelligence)
+- **Pending Google Data-Retention & Limited Use Privacy Review (`PRIVACY_REVIEW_GATE`):** Real Gmail-derived persistence (`logs/gmail/events.json`) and automatic transfers into `logs/applications-log.json` remain hard-disabled. No cache TTL is invented, and user confirmation does not remove Google Limited Use obligations.
+- **No Live Gmail Connection or External AI Processing:** No OAuth login, live mailbox scan, or external AI email forwarding is enabled (`external_ai_processing_opt_in: false`, `gmail_mcp` reserved/deferred).
+- **Standalone Cross-Process CLI Limitation:** Standalone `veycraft gmail events|inspect|ambiguous|confirm|dismiss` invocations run strictly in-memory per process and report `cross_process_supported: false` while persistence remains disabled.
+- **Unchanged Core Safeguards:** `dry_run: true`, `approval_mode: approve_before_submit`, per-application human approval before every final submission, 8-tool offline MCP server, and `0/0` npm dependencies remain unchanged.
+
 ## [3.2.0] - 2026-12-06 — Freelance Mission Control, Repository Integrity Gate & CI Hardening
 
 ### Added
