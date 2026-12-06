@@ -1,17 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import {
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const LOCAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CLI_PATH = [
+  process.env.JHO_CLI_PATH,
+  path.join(LOCAL_ROOT, 'bin', 'cli.mjs'),
+  path.join(os.homedir(), '.veycraft', 'bin', 'cli.mjs'),
+  path.join(os.homedir(), '.job-hunter-os', 'bin', 'cli.mjs'),
+].find(p => p && fs.existsSync(p));
+assert.ok(CLI_PATH, 'Could not locate bin/cli.mjs');
+const BIN_DIR = path.dirname(CLI_PATH);
+
+const {
   GMAIL_OPERATION_SCOPE_MATRIX,
   assertScopeSupportsOperation,
-} from '../bin/gmail-provider.mjs';
-import {
+} = await import(pathToFileURL(path.join(BIN_DIR, 'gmail-provider.mjs')).href);
+
+const {
   correlateResponseToApplications,
   createInMemoryEventStore,
   deduplicateDiscoveredOpportunities,
   processEmailMessageInMemory,
-} from '../bin/gmail-intel.mjs';
+} = await import(pathToFileURL(path.join(BIN_DIR, 'gmail-intel.mjs')).href);
 
 const SYNTHETIC_APPLICATIONS = [
   {

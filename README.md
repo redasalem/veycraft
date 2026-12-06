@@ -216,7 +216,7 @@ Safety controls are enforced in code (`bin/submission-engine.mjs`, `bin/cdp-ops.
 ## Compatibility and Limitations
 
 ### Verified Scope vs. External Production ATS
-- **What is verified automatically:** Real headless Chrome integration tests verify the end-to-end pipeline (PDF generation/validation, navigation, upload verification, form filling, DOM read-back, consolidated review, tamper rejection, one-time submission, delayed confirmation, HTTP `200` rejection/non-confirmation, unconfirmed `303` redirects, and duplicate blocking) against **local `127.0.0.1` mock ATS fixtures**.
+- **What is verified automatically:** Native offline PDF tests verify zero-HTML/zero-browser PDF generation, Arabic/BiDi shaping, link annotations, and reading order; real headless Chrome integration tests verify browser navigation, upload verification, form filling, DOM read-back, consolidated review, tamper rejection, one-time submission, delayed confirmation, HTTP `200` rejection/non-confirmation, unconfirmed `303` redirects, and duplicate blocking against **local `127.0.0.1` mock ATS fixtures**.
 - **External production ATS caveat:** Not every external production ATS or custom employer portal has been live-tested. Complex SPAs, bot-protection vendors, custom widgets, or unexpected multi-step flows may require manual completion.
 
 ### Known Operational Boundaries & Residual Risks
@@ -246,11 +246,11 @@ npm run prepublishOnly
 
 Verified `v3.2.0` test & package results:
 - **Deterministic skill eval harness:** `20/20` baseline assertions and `20/20` live fixture assertions passing.
-- **Unit & real-Chrome integration tests (`npm run test:unit`):** `233/233` passing.
-- **Synthetic journey & full integration matrix (`eval --journeys`):** `249/249` passing.
-- **Repository engineering integrity gate (`node scripts/verify-repo-integrity.mjs`):** `336` files scanned, `0` findings.
+- **Unit & real-Chrome integration tests (`npm run test:unit`):** `277/277` passing.
+- **Synthetic journey & full integration matrix (`eval --journeys`):** `293/293` passing.
+- **Repository engineering integrity gate (`node scripts/verify-repo-integrity.mjs`):** `356` files scanned, `0` findings.
 - **Cross-platform CI (`validate-repo.yml`):** `validate` + `cli-smoke` passing on `ubuntu-latest`, `macos-latest`, and `windows-latest` (including isolated `init`, `doctor`, `eval`, and `mcp` checks).
-- **Package hygiene (`npm run pack:check`):** `284` files, `0` runtime dependencies, `0` dev dependencies, `0` private files included.
+- **Package hygiene (`npm run pack:check`):** `304` files, `0` runtime dependencies, `0` dev dependencies, `0` private files included.
 
 ---
 

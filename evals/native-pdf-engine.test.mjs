@@ -173,9 +173,9 @@ test('3. Basic English CV renders A4 vector PDF with embedded fonts, clickable l
     assert.equal(dims[0].width, 595.28);
     assert.equal(dims[0].height, 841.89);
 
-    const annots = extractPdfLinkAnnotations(buf);
-    assert.ok(annots.includes('https://github.com/nadia-synthetic'));
-    assert.ok(annots.includes('https://nadia-synthetic.example.dev'));
+    const annots = new Set(extractPdfLinkAnnotations(buf));
+    assert.equal(annots.has('https://github.com/nadia-synthetic'), true);
+    assert.equal(annots.has('https://nadia-synthetic.example.dev'), true);
 
     // Verify logical ATS reading order across all sections
     const txt = res.validation.extracted_text;
@@ -322,7 +322,9 @@ test('4. Arabic-only CV and mixed Arabic/English CV with tech terms, emails, URL
     assert.ok(mTxt.includes('Next.js'));
     assert.ok(mTxt.includes('PostgreSQL'));
     assert.ok(mTxt.includes('layla.mahmoud@synthetic.example'));
-    assert.ok(mTxt.includes('https://github.com/layla-synthetic/portfolio-app'));
+    const mixedAnnots = new Set(extractPdfLinkAnnotations(fs.readFileSync(mixedPath)));
+    assert.equal(mixedAnnots.has('https://github.com/layla-synthetic/portfolio-app'), true);
+    assert.ok(mTxt.split(/\s+/).some(tok => tok === 'https://github.com/layla-synthetic/portfolio-app'));
     assert.ok(mTxt.includes('شركة المدار الرقمي'));
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });

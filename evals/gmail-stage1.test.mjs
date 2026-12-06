@@ -3,7 +3,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const LOCAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CLI_PATH = [
+  process.env.JHO_CLI_PATH,
+  path.join(LOCAL_ROOT, 'bin', 'cli.mjs'),
+  path.join(os.homedir(), '.veycraft', 'bin', 'cli.mjs'),
+  path.join(os.homedir(), '.job-hunter-os', 'bin', 'cli.mjs'),
+].find(p => p && fs.existsSync(p));
+assert.ok(CLI_PATH, 'Could not locate bin/cli.mjs');
+const BIN_DIR = path.dirname(CLI_PATH);
+
+const {
   ALLOWED_GWSCLI_GMAIL_COMMANDS,
   assertAllowedReadOnlyCommand,
   assertNoUnexpectedContentFields,
@@ -17,8 +29,9 @@ import {
   runGmailCli,
   validateGrantedScopes,
   validateGwscliRuntime,
-} from '../bin/gmail-provider.mjs';
-import {
+} = await import(pathToFileURL(path.join(BIN_DIR, 'gmail-provider.mjs')).href);
+
+const {
   assertMailboxAccessReady,
   configureMailboxFilters,
   createDefaultGmailPolicy,
@@ -26,13 +39,14 @@ import {
   loadGmailPolicy,
   revokeLocalPolicyConsent,
   saveGmailPolicy,
-} from '../bin/gmail-policy.mjs';
-import {
+} = await import(pathToFileURL(path.join(BIN_DIR, 'gmail-policy.mjs')).href);
+
+const {
   parseAndAuditHtml,
   redactSensitiveTokens,
   sanitizeMultilingualUnicode,
   sanitizeTransientEmailContent,
-} from '../bin/gmail-sanitizer.mjs';
+} = await import(pathToFileURL(path.join(BIN_DIR, 'gmail-sanitizer.mjs')).href);
 
 function makeValidGwscliExecMock({
   version = '1.0.6.1026726559',
