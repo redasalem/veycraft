@@ -84,7 +84,7 @@ Present the complete blueprint to the owner for edits or confirmation before cre
 
 ### 6. Post-Publish Verification & Local Logging
 - After explicit `APPROVE PUBLISH` and clicking Publish/Save once, capture a fresh `browser_snapshot` confirming live listing creation (`Pending Review` / `Active` / listing URL, per `skills/meta-self-verification.md`).
-- Save a sanitized record (platform, title, URL, pricing, delivery days, date, status) under `logs/freelance/services/` (`skills/14-privacy-pii-shield.md`).
+- Save a sanitized record (platform, title, URL, pricing, delivery days, date, status) under `logs/freelance/services/` (`skills/14-privacy-pii-shield.md`), and track inbound client inquiries, proposals, projects, and bookkeeping analytics in Freelance Mission Control (`veycraft freelance status` / `veycraft freelance opp add`).
 
 ### 7. Mandatory Stage-by-Stage Next-Step Handoff
 After EVERY completed stage (Blueprint draft, Cover & Live DOM Read-Back pause, or Post-Publish verification), close with a compact **Next-Step Handoff** rendered in the **user's active conversation language**:

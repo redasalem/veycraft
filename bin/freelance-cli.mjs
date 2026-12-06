@@ -29,6 +29,11 @@ import {
   recoverFreelanceStore,
   summarizeFreelanceWorkspace,
 } from './freelance-store.mjs';
+import {
+  evaluateFreelanceOpportunity,
+  evaluateFreelanceClientRisk,
+  generateFreelanceProposalBrief,
+} from './freelance-intelligence.mjs';
 
 const BOOL_FLAGS = new Set([
   '--json',
@@ -134,6 +139,11 @@ export function getFreelanceHelpLines() {
     '  veycraft freelance client add --name <n> --platform <p> [--url <u>] [--country c] [--channel on_platform|off_platform_requested|unknown] [--payment-verified | --payment-unverified] [--hire-rate n] [--total-spent n] [--currency USD] [--past-hires n] [--rating n] [--signal s] [--risk-flag f] [--json]',
     '  veycraft freelance client list [--platform p] [--json]',
     '  veycraft freelance client show <client_id> [--json]',
+    '  veycraft freelance client risk <client_id> [--opp opp_id] [--json]      Evidence-based client risk report (zero fabricated scores)',
+    '',
+    'AI Business & Proposal Intelligence (Human-Controlled):',
+    '  veycraft freelance evaluate <opp_id> [--json]                           Score verified skill fit, budget feasibility, deadline realism & client risk',
+    '  veycraft freelance draft <opp_id> [--price n] [--days n] [--currency USD] [--model fixed|hourly|milestone|retainer] [--save] [--proposal prop_id] [--json]',
     '',
     'Proposals (Versioned & Human-Approval Gated):',
     '  veycraft freelance proposal create <opp_id> (--text <t> | --text-file <f>) [--price n] [--currency USD] [--model fixed|hourly|milestone|retainer] [--days n] [--deliverable d] [--exclusion e] [--question q] [--json]',
@@ -332,7 +342,20 @@ export function runFreelanceCli(root, rawArgs = [], {
       ];
       return { exitCode: 0, json, data, lines };
     }
-    throw new Error(`Unknown client subcommand "${action}". Expected: add, update, list, show.`);
+    if (action === 'risk') {
+      const id = positional[2];
+      if (!id) throw new Error('Usage: veycraft freelance client risk <client_id> [--opp opp_id]');
+      const detail = getClientDetail(root, id, { home });
+      const opp = flags['--opp'] ? getOpportunityDetail(root, flags['--opp'], { home }).opportunity : null;
+      const data = evaluateFreelanceClientRisk({ client: detail.client, opportunity: opp });
+      const lines = [
+        `Client Risk Report (${data.client_id} — ${data.client_name}): risk_level=${data.risk_level} | evidence=${data.evidence_completeness} | trust_score_invented=${data.trust_score_invented}`,
+        `Confirmed facts: ${data.confirmed_facts.length} | Risk signals: ${data.risk_signals.length} | Unknown fields: ${data.unknown_information.length}`,
+        ...data.risk_signals.map(r => `[${r.severity.toUpperCase()}] ${r.code}: ${r.evidence}`),
+      ];
+      return { exitCode: 0, json, data, lines };
+    }
+    throw new Error(`Unknown client subcommand "${action}". Expected: add, update, list, show, risk.`);
   }
 
   if (group === 'proposal') {
@@ -485,6 +508,42 @@ export function runFreelanceCli(root, rawArgs = [], {
       return { exitCode: 0, json, data, lines: [`Follow-up ${convId} marked ${data.follow_up.status}.`] };
     }
     throw new Error(`Unknown followup subcommand "${action}". Expected: list, schedule, complete.`);
+  }
+
+  if (group === 'evaluate') {
+    const oppId = positional[1];
+    if (!oppId) throw new Error('Usage: veycraft freelance evaluate <opp_id> [--json]');
+    const data = evaluateFreelanceOpportunity(root, oppId, { persist: true, home, nowIso });
+    const lines = [
+      `Evaluation ${data.opportunity_id}: Fit ${data.fit_score_0_100}/100 (${data.recommendation}) | Client risk=${data.client_risk.risk_level}`,
+      `Skills matched: ${data.skill_match.matched_skills.map(s => s.skill).join(', ') || 'none'} | Missing/unverified: ${data.skill_match.missing_qualifications.map(s => s.skill).join(', ') || 'none'}`,
+      `Budget: ${data.budget_feasibility.status} | Deadline: ${data.deadline_assessment.status} | Suspicious flags: ${data.suspicious_requirements.length}`,
+      ...data.reasoning.map(r => `- ${r}`),
+    ];
+    return { exitCode: 0, json, data, lines };
+  }
+
+  if (group === 'draft') {
+    const oppId = positional[1];
+    if (!oppId) throw new Error('Usage: veycraft freelance draft <opp_id> [--price n] [--days n] [--currency USD] [--save] [--proposal prop_id] [--json]');
+    const data = generateFreelanceProposalBrief(root, oppId, {
+      price: flags['--price'] !== undefined ? Number(flags['--price']) : null,
+      days: flags['--days'] !== undefined ? Number(flags['--days']) : null,
+      currency: flags['--currency'] || null,
+      pricingModel: flags['--model'] || null,
+      save: Boolean(flags['--save']),
+      reviseProposalId: flags['--proposal'] || null,
+      home,
+      nowIso,
+    });
+    const lines = [
+      `Proposal Intelligence Draft for ${data.opportunity_id} ("${data.opportunity_title}") — Fit ${data.fit_score_0_100}/100 (${data.recommendation})`,
+      `Estimate (${data.estimate.basis}): ${data.estimate.currency} ${data.estimate.suggested_price ?? 'owner_quote_needed'} (${data.estimate.pricing_model}), ${data.estimate.suggested_delivery_days}d`,
+      `Deliverables: ${data.deliverables.length} | Exclusions: ${data.exclusions.length} | Clarification questions: ${data.clarification_questions.length}`,
+      ...(data.saved_proposal_id ? [`Saved versioned draft: ${data.saved_proposal_id} (v${data.saved_proposal_version}, approval_required=true)`] : []),
+      `Next Action: ${data.next_action}`,
+    ];
+    return { exitCode: 0, json, data, lines };
   }
 
   throw new Error(`Unknown freelance command "${group}". Run \`veycraft freelance help\` for usage.`);

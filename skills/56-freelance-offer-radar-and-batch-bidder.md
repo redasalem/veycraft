@@ -82,8 +82,8 @@ Only after receiving explicit owner approval (`APPROVE 1, 3, 4`) and confirming 
 3. Capture a fresh `browser_snapshot` confirming exact filled inputs, click the Submit Bid button **once**, then wait and capture a second fresh `browser_snapshot` verifying the live confirmation receipt (`skills/meta-self-verification.md`).
 4. Pause `3–9 s` between proposals (and enforce a `60 s` cooldown after `max_consecutive_actions` per `AGENTS.md`). Stop immediately on any validation error, CAPTCHA, or warning.
 
-### 6. Deterministic Tracking (`tracker/freelance-proposals.md`)
-Record every attempted, skipped, or submitted offer in `tracker/freelance-proposals.md` with columns:
+### 6. Deterministic Tracking (`tracker/freelance-proposals.md` & Freelance Mission Control)
+Record every attempted, skipped, or submitted offer in `logs/freelance/mission-control.json` via `veycraft freelance` (`opp add`, `evaluate <id>`, `draft <id> --save`, `proposal review`, `proposal approve`, `proposal submit --receipt`, `project create`, `analytics`) **and** keep `tracker/freelance-proposals.md` compatible (`veycraft freelance migrate --dry-run | --apply` imports legacy rows safely):
 `| Date | Platform | Project | URL | Fit Score | Bid | Timeline | Status | Receipt / Notes |`
 (`submitted`, `dry_run`, `needs_review`, or `skipped`, zero leaked secrets/PII).
 
