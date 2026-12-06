@@ -34,6 +34,25 @@ import {
   evaluateFreelanceClientRisk,
   generateFreelanceProposalBrief,
 } from './freelance-intelligence.mjs';
+import {
+  createProjectFromProposal,
+  transitionProject,
+  addProjectMilestone,
+  updateProjectMilestone,
+  addProjectTask,
+  updateProjectTask,
+  addProjectRevision,
+  resolveProjectRevision,
+  addCompletionEvidence,
+  closeProject,
+  listProjects,
+  getProjectDetail,
+  addPaymentRecord,
+  updatePaymentRecord,
+  listPayments,
+  computeFreelanceAnalytics,
+  renderFreelanceReportMarkdown,
+} from './freelance-delivery.mjs';
 
 const BOOL_FLAGS = new Set([
   '--json',
@@ -161,6 +180,24 @@ export function getFreelanceHelpLines() {
     '  veycraft freelance followup list [--json]                               List pending & overdue follow-ups',
     '  veycraft freelance followup schedule <opp_id> --due YYYY-MM-DD [--summary s] [--draft d] [--json]',
     '  veycraft freelance followup complete <conv_id> [--status completed|cancelled] [--json]',
+    '',
+    'Project Delivery & Bookkeeping (Accepted Proposals):',
+    '  veycraft freelance project create <prop_id> [--scope s] [--price n] [--currency USD] [--est-delivery YYYY-MM-DD] [--revision-limit n] [--json]',
+    '  veycraft freelance project list [--status s] [--platform p] [--json]',
+    '  veycraft freelance project show <proj_id> [--json]',
+    '  veycraft freelance project transition <proj_id> --to <status> [--actual-delivery YYYY-MM-DD] [--notes n] [--json]',
+    '  veycraft freelance project milestone <add|update> <proj_id> [ms_id] [--title t] [--amount n] [--due YYYY-MM-DD] [--status s] [--json]',
+    '  veycraft freelance project task <add|update> <proj_id> [task_id] [--title t] [--milestone ms_id] [--status todo|in_progress|done|blocked] [--ref r] [--json]',
+    '  veycraft freelance project revision <add|resolve> <proj_id> [rev_id] [--feedback f] [--scope-impact in_scope|out_of_scope|unknown] [--status addressed|approved] [--json]',
+    '  veycraft freelance project evidence <proj_id> --type <type> --ref <ref> --summary <s> [--json]',
+    '  veycraft freelance project close <proj_id> [--outcome completed|cancelled|disputed] [--satisfaction s] [--lessons l] [--json]',
+    '  veycraft freelance payment add <proj_id> --amount <n> [--currency USD] [--milestone ms_id] [--status scheduled|invoiced|partial|paid|overdue] [--paid n] [--due YYYY-MM-DD] [--method m] [--ref r] [--json]',
+    '  veycraft freelance payment update <pay_id> [--status s] [--paid n] [--paid-at YYYY-MM-DD] [--ref r] [--json]',
+    '  veycraft freelance payment list [--project proj_id] [--status s] [--currency USD] [--json]',
+    '',
+    'Business Analytics & Reports (Bookkeeping & Recorded Facts):',
+    '  veycraft freelance analytics [--write] [--json]                         Multi-currency revenue, conversion, delivery variance & loss reasons',
+    '  veycraft freelance report [--write] [--json]                            Render concise Markdown business report (writes logs/freelance/analytics/ with --write)',
   ];
 }
 
@@ -544,6 +581,189 @@ export function runFreelanceCli(root, rawArgs = [], {
       `Next Action: ${data.next_action}`,
     ];
     return { exitCode: 0, json, data, lines };
+  }
+
+  if (group === 'project') {
+    if (action === 'create') {
+      const propId = positional[2];
+      if (!propId) throw new Error('Usage: veycraft freelance project create <prop_id> [--scope s] [--price n] [--est-delivery YYYY-MM-DD]');
+      const data = createProjectFromProposal(root, {
+        proposal_id: propId,
+        title: flags['--title'],
+        scope_summary: flags['--scope'],
+        agreed_price: flags['--price'],
+        currency: flags['--currency'],
+        pricing_model: flags['--model'],
+        start_at: flags['--start-at'],
+        estimated_delivery_at: flags['--est-delivery'],
+        revision_limit: flags['--revision-limit'],
+        terms_notes: flags['--terms'] || '',
+        deliverables: splitList(flags['--deliverables'], multi['--deliverable']),
+        exclusions: splitList(flags['--exclusions'], multi['--exclusion']),
+      }, { home, nowIso });
+      return { exitCode: 0, json, data, lines: [`Created delivery project ${data.id} ("${data.title}", status=${data.status}, agreed=${data.agreement.currency} ${data.agreement.agreed_price ?? 'unstated'}).`] };
+    }
+    if (action === 'list') {
+      const items = listProjects(root, { status: flags['--status'] || null, platform: flags['--platform'] || null, home });
+      const lines = items.length === 0
+        ? ['No freelance delivery projects recorded yet.']
+        : items.map(p => `${p.id} | ${p.status} | ${p.platform} | ${p.title} | ${p.agreement.currency} ${p.agreement.agreed_price ?? 'n/a'} | milestones=${p.milestones.length} | revisions=${p.revisions.length}`);
+      return { exitCode: 0, json, data: { count: items.length, projects: items }, lines };
+    }
+    if (action === 'show') {
+      const id = positional[2];
+      if (!id) throw new Error('Usage: veycraft freelance project show <proj_id>');
+      const data = getProjectDetail(root, id, { home });
+      const p = data.project;
+      const lines = [
+        `${p.id} — ${p.title} [${p.platform}] (status=${p.status})`,
+        `Agreement: ${p.agreement.currency} ${p.agreement.agreed_price ?? 'unstated'} | Est: ${(p.agreement.estimated_delivery_at || 'n/a').slice(0, 10)} | Actual: ${(p.agreement.actual_delivery_at || 'n/a').slice(0, 10)} | Revision limit: ${p.agreement.revision_limit ?? 'unset'}`,
+        `Milestones: ${p.milestones.length} | Tasks: ${p.tasks.length} | Revisions: ${p.revisions.length} | Evidence: ${p.completion_evidence.length} | Payments: ${data.payments.length}`,
+      ];
+      return { exitCode: 0, json, data, lines };
+    }
+    if (action === 'transition') {
+      const id = positional[2];
+      const toStatus = flags['--to'];
+      if (!id || !toStatus) throw new Error('Usage: veycraft freelance project transition <proj_id> --to <status> [--actual-delivery YYYY-MM-DD]');
+      const data = transitionProject(root, id, toStatus, { notes: flags['--notes'] || '', actualDeliveryAt: flags['--actual-delivery'] || null, home, nowIso });
+      return { exitCode: 0, json, data, lines: [`Project ${id}: ${data.changed ? `${data.from_status} -> ${data.to_status}` : `already ${toStatus}`}`] };
+    }
+    if (action === 'milestone') {
+      const sub = (positional[2] || '').toLowerCase();
+      const projId = positional[3];
+      if (sub === 'add') {
+        if (!projId || !flags['--title']) throw new Error('Usage: veycraft freelance project milestone add <proj_id> --title <t> [--amount n] [--due YYYY-MM-DD]');
+        const data = addProjectMilestone(root, projId, { title: flags['--title'], amount: flags['--amount'], currency: flags['--currency'], due_at: flags['--due'], status: flags['--status'], notes: flags['--notes'] }, { home, nowIso });
+        return { exitCode: 0, json, data, lines: [`Added milestone ${data.id} ("${data.title}", status=${data.status}) to ${projId}.`] };
+      }
+      if (sub === 'update') {
+        const msId = positional[4];
+        if (!projId || !msId) throw new Error('Usage: veycraft freelance project milestone update <proj_id> <ms_id> [--status s] [--due YYYY-MM-DD]');
+        const data = updateProjectMilestone(root, projId, msId, { status: flags['--status'], title: flags['--title'], due_at: flags['--due'], amount: flags['--amount'], notes: flags['--notes'] }, { home, nowIso });
+        return { exitCode: 0, json, data, lines: [`Updated milestone ${data.id} (status=${data.status}).`] };
+      }
+      throw new Error(`Unknown milestone action "${sub}". Expected: add, update.`);
+    }
+    if (action === 'task') {
+      const sub = (positional[2] || '').toLowerCase();
+      const projId = positional[3];
+      if (sub === 'add') {
+        if (!projId || !flags['--title']) throw new Error('Usage: veycraft freelance project task add <proj_id> --title <t> [--milestone ms_id] [--ref r]');
+        const data = addProjectTask(root, projId, { title: flags['--title'], milestone_id: flags['--milestone'], status: flags['--status'], deliverable_ref: flags['--ref'] }, { home, nowIso });
+        return { exitCode: 0, json, data, lines: [`Added task ${data.id} ("${data.title}", status=${data.status}) to ${projId}.`] };
+      }
+      if (sub === 'update') {
+        const taskId = positional[4];
+        if (!projId || !taskId) throw new Error('Usage: veycraft freelance project task update <proj_id> <task_id> [--status s] [--ref r]');
+        const data = updateProjectTask(root, projId, taskId, { status: flags['--status'], deliverable_ref: flags['--ref'] }, { home, nowIso });
+        return { exitCode: 0, json, data, lines: [`Updated task ${data.id} (status=${data.status}).`] };
+      }
+      throw new Error(`Unknown task action "${sub}". Expected: add, update.`);
+    }
+    if (action === 'revision') {
+      const sub = (positional[2] || '').toLowerCase();
+      const projId = positional[3];
+      if (sub === 'add') {
+        if (!projId || !flags['--feedback']) throw new Error('Usage: veycraft freelance project revision add <proj_id> --feedback <f> [--scope-impact in_scope|out_of_scope|unknown]');
+        const data = addProjectRevision(root, projId, { feedback: flags['--feedback'], scope_impact: flags['--scope-impact'] || 'unknown' }, { home, nowIso });
+        return { exitCode: 0, json, data, lines: [`Logged revision ${data.revision.id} (round ${data.revision.round}, scope=${data.revision.scope_impact}) on ${projId}.`, ...data.warnings.map(w => `Warning: ${w}`)] };
+      }
+      if (sub === 'resolve') {
+        const revId = positional[4];
+        if (!projId || !revId) throw new Error('Usage: veycraft freelance project revision resolve <proj_id> <rev_id> [--status addressed|approved]');
+        const data = resolveProjectRevision(root, projId, revId, { status: flags['--status'] || 'addressed', home, nowIso });
+        return { exitCode: 0, json, data, lines: [`Updated revision ${data.id} -> ${data.status}.`] };
+      }
+      throw new Error(`Unknown revision action "${sub}". Expected: add, resolve.`);
+    }
+    if (action === 'evidence') {
+      const projId = positional[2];
+      if (!projId || !flags['--ref'] || !flags['--summary']) throw new Error('Usage: veycraft freelance project evidence <proj_id> --type <type> --ref <ref> --summary <s>');
+      const data = addCompletionEvidence(root, projId, { type: flags['--type'] || 'other', reference: flags['--ref'], summary: flags['--summary'] }, { home, nowIso });
+      return { exitCode: 0, json, data, lines: [`Recorded completion evidence ${data.id} (${data.type}) on ${projId}.`] };
+    }
+    if (action === 'close') {
+      const projId = positional[2];
+      if (!projId) throw new Error('Usage: veycraft freelance project close <proj_id> [--outcome completed|cancelled|disputed] [--satisfaction s] [--lessons l]');
+      const data = closeProject(root, projId, {
+        outcome: flags['--outcome'] || 'completed',
+        clientSatisfactionNote: flags['--satisfaction'] || '',
+        lessonsLearned: flags['--lessons'] || '',
+        actualDeliveryAt: flags['--actual-delivery'] || null,
+        home,
+        nowIso,
+      });
+      return { exitCode: 0, json, data, lines: [`Closed project ${projId} (${data.project.status}).`, ...data.warnings.map(w => `Warning: ${w}`)] };
+    }
+    throw new Error(`Unknown project subcommand "${action}". Expected: create, list, show, transition, milestone, task, revision, evidence, close.`);
+  }
+
+  if (group === 'payment') {
+    if (action === 'add') {
+      const projId = positional[2];
+      if (!projId || !flags['--amount']) throw new Error('Usage: veycraft freelance payment add <proj_id> --amount <n> [--currency USD] [--status scheduled|invoiced|partial|paid|overdue]');
+      const data = addPaymentRecord(root, {
+        project_id: projId,
+        milestone_id: flags['--milestone'] || null,
+        amount: flags['--amount'],
+        amount_paid: flags['--paid'],
+        currency: flags['--currency'],
+        status: flags['--status'] || 'scheduled',
+        invoiced_at: flags['--invoiced-at'],
+        due_at: flags['--due'],
+        paid_at: flags['--paid-at'],
+        method_note: flags['--method'] || '',
+        reference_note: flags['--ref'] || '',
+      }, { home, nowIso });
+      return { exitCode: 0, json, data, lines: [`Recorded bookkeeping payment ${data.id} (${data.currency} ${data.amount}, paid=${data.amount_paid}, status=${data.status}).`] };
+    }
+    if (action === 'update') {
+      const payId = positional[2];
+      if (!payId) throw new Error('Usage: veycraft freelance payment update <pay_id> [--status s] [--paid n] [--paid-at YYYY-MM-DD]');
+      const patch = {};
+      if (flags['--status'] !== undefined) patch.status = flags['--status'];
+      if (flags['--paid'] !== undefined) patch.amount_paid = flags['--paid'];
+      if (flags['--invoiced-at'] !== undefined) patch.invoiced_at = flags['--invoiced-at'];
+      if (flags['--due'] !== undefined) patch.due_at = flags['--due'];
+      if (flags['--paid-at'] !== undefined) patch.paid_at = flags['--paid-at'];
+      if (flags['--method'] !== undefined) patch.method_note = flags['--method'];
+      if (flags['--ref'] !== undefined) patch.reference_note = flags['--ref'];
+      const data = updatePaymentRecord(root, payId, patch, { home, nowIso });
+      return { exitCode: 0, json, data, lines: [`Updated bookkeeping payment ${data.id} (${data.currency} ${data.amount_paid}/${data.amount}, status=${data.status}).`] };
+    }
+    if (action === 'list') {
+      const items = listPayments(root, { projectId: flags['--project'] || null, status: flags['--status'] || null, currency: flags['--currency'] || null, home });
+      const lines = items.length === 0
+        ? ['No bookkeeping payment records found.']
+        : items.map(py => `${py.id} | ${py.status} | proj=${py.project_id} | ${py.currency} paid ${py.amount_paid}/${py.amount} | due=${(py.due_at || 'n/a').slice(0, 10)}`);
+      return { exitCode: 0, json, data: { count: items.length, bookkeeping_only: true, payments: items }, lines };
+    }
+    throw new Error(`Unknown payment subcommand "${action}". Expected: add, update, list.`);
+  }
+
+  if (group === 'analytics') {
+    const { analytics, written_files } = computeFreelanceAnalytics(root, { write: Boolean(flags['--write']), home, nowIso });
+    const rf = analytics.recorded_facts;
+    const lines = [
+      `Freelance Business Analytics (bookkeeping_only=true, sufficient_sample=${analytics.sample_sufficiency.sufficient}, submitted_n=${analytics.sample_sufficiency.submitted_n})`,
+      `Proposals: ${rf.proposals.submitted_total} submitted | ${rf.proposals.accepted} accepted (${rf.proposals.conversion_rate_pct ?? 'n/a'}%) | ${rf.proposals.rejected} rejected | ${rf.proposals.pending_response} pending`,
+      `Projects: ${rf.projects.total} total (${rf.projects.active} active, ${rf.projects.completed} completed) | Delivery evaluated: ${rf.delivery_time.evaluated_projects} (avg variance: ${rf.delivery_time.avg_variance_days ?? 'n/a'}d)`,
+      ...Object.entries(rf.financials_by_currency).map(([cur, f]) => `Financials [${cur}]: paid=${f.revenue_received_paid} | outstanding=${f.outstanding_balance} | overdue=${f.overdue_balance} | avg_project=${f.average_project_value ?? 'n/a'}`),
+      ...(written_files ? [`Wrote reports: ${written_files.json}, ${written_files.markdown}`] : []),
+    ];
+    return { exitCode: 0, json, data: { ...analytics, written_files }, lines };
+  }
+
+  if (group === 'report') {
+    const { analytics, written_files } = computeFreelanceAnalytics(root, { write: Boolean(flags['--write']), home, nowIso });
+    const markdown = renderFreelanceReportMarkdown(analytics);
+    return {
+      exitCode: 0,
+      json,
+      data: { markdown, analytics, written_files },
+      lines: markdown.split('\n'),
+    };
   }
 
   throw new Error(`Unknown freelance command "${group}". Run \`veycraft freelance help\` for usage.`);

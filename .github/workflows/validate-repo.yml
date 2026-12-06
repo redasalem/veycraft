@@ -251,6 +251,7 @@ jobs:
           node --check bin/cdp-ops.mjs
           node --check bin/freelance-store.mjs
           node --check bin/freelance-intelligence.mjs
+          node --check bin/freelance-delivery.mjs
           node --check bin/freelance-cli.mjs
           node --check scripts/verify-repo-integrity.mjs
           npm run pack:check
