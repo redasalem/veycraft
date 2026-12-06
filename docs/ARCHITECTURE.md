@@ -2,7 +2,7 @@
 
 `veycraft` combines **56 Markdown-first skills** (loaded progressively by your existing AI IDE or CLI harness) with a **zero-dependency Node.js CLI (`bin/cli.mjs`, `dependencies: {}`, `devDependencies: {}`)**.
 
-> **Enforcement Transparency:** Deterministic validations (`pre-submit` cap/word/cliché checks, `career` ledger lifecycle writes, run-session/checkpoint orchestration, preparation verification, `next` queue planning, analytics/migration, `career sync` offline planning/approval/locking/receipts/reconciliation, `eval`, `proof`, `audit`, `verify`, `doctor`, `backup`, `unlock`, Git pre-commit PII hook) run locally in `bin/cli.mjs`, `bin/career-intelligence.mjs`, and `bin/notion-sync.mjs`. Semantic workflow steps (CV fact-checking, prompt-injection quarantine, DOM inspection, and human `APPROVE` gating) are agent workflow requirements in `AGENTS.md` and `skills/*.md`—see [`docs/execution-safety.md`](execution-safety.md).
+> **Enforcement Transparency:** Deterministic validations (`pre-submit` cap/word/cliché checks, `career` ledger lifecycle writes, run-session/checkpoint orchestration, preparation verification, `next` queue planning, analytics/migration, `career sync` offline planning/approval/locking/receipts/reconciliation, `eval`, `proof`, `audit`, `verify`, `doctor`, `backup`, `unlock`, Git pre-commit PII hook, and repo-level `scripts/verify-repo-integrity.mjs`) run locally in `bin/cli.mjs`, `bin/career-intelligence.mjs`, `bin/notion-sync.mjs`, and `scripts/verify-repo-integrity.mjs`. Semantic workflow steps (CV fact-checking, prompt-injection quarantine, DOM inspection, and human `APPROVE` gating) are agent workflow requirements in `AGENTS.md` and `skills/*.md`—see [`docs/execution-safety.md`](execution-safety.md) and [`docs/DECISIONS.md`](DECISIONS.md).
 
 ---
 
@@ -29,7 +29,7 @@ USER CHAT: Natural-Language Request OR /demo | /quick-tailor | /setup | /daily-r
                                      v                                         v
                        +-----------------------------+           +-------------------------------+
                        | Optional Playwright MCP     |           | Local Files (Primary Truth)   |
-                       | ./browser-profile (private) |---------->| context/ + templates/         |
+                       | ./workspace/.chrome-profile |---------->| context/ + templates/         |
                        | snapshots / refs / uploads  |           | logs/applications-log.json    |
                        +-----------------------------+           | logs/cv-versions.json         |
                                                                  | logs/sync-state.json (1-way)  |

@@ -10,7 +10,7 @@ Qwen Code reads `AGENTS.md` and `.agents/skills/` natively. Add Playwright MCP t
   "mcpServers": {
     "playwright": {
       "command": "npx",
-      "args": ["@playwright/mcp@latest", "--user-data-dir=./browser-profile"]
+      "args": ["@playwright/mcp@latest", "--user-data-dir=./workspace/.chrome-profile"]
     }
   }
 }
@@ -26,7 +26,7 @@ Mistral Vibe discovers `AGENTS.md` and `.agents/skills/*/SKILL.md`. Configure Pl
 name = "playwright"
 transport = "stdio"
 command = "npx"
-args = ["@playwright/mcp@latest", "--user-data-dir=./browser-profile"]
+args = ["@playwright/mcp@latest", "--user-data-dir=./workspace/.chrome-profile"]
 ```
 
 Pair with `adapters/models/mistral-and-llama.md`.

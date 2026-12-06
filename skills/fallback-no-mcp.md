@@ -30,7 +30,7 @@ Use whenever the owner interacts through a web chat without MCP/local filesystem
 
 ## Deterministic Step-by-Step Execution
 
-1. **State exact boundaries & available route:** Tell the owner upfront which step cannot run automatically (e.g., web chat cannot write local files or open `./browser-profile`; missing Playwright cannot browse live LinkedIn or export PDF directly; no native `.docx` converter exists). Keep all independent steps moving immediately.
+1. **State exact boundaries & available route:** Tell the owner upfront which step cannot run automatically (e.g., web chat cannot write local files or open `./workspace/.chrome-profile`; missing Playwright cannot browse live LinkedIn or export PDF directly; no native `.docx` converter exists). Keep all independent steps moving immediately.
 2. **Request only missing inputs cleanly:** Ask for whichever input is missing:
    - Pasted JD text / screenshot / URL content (when live browsing is blocked)
    - Pasted CV text / `.md` / `.txt` / `.docx` / readable profile PDF (when local files or PDF readers are unavailable)
