@@ -177,13 +177,21 @@ export function distillFormInDom(doc, opts = {}) {
     return null;
   };
 
+  const escapeCssAttr = (val) => String(val)
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\d ')
+    .replace(/\n/g, '\\a ');
+
   const resolveLabel = (el, rootNode) => {
     const ariaLabel = el.getAttribute?.('aria-label');
     if (ariaLabel) return stripInvisible(ariaLabel).slice(0, 80);
     const id = el.id || el.getAttribute?.('id');
     if (id && rootNode?.querySelector) {
-      const lbl = rootNode.querySelector(`label[for="${id.replace(/"/g, '\\"')}"]`);
-      if (lbl?.textContent) return stripInvisible(lbl.textContent).slice(0, 80);
+      try {
+        const lbl = rootNode.querySelector(`label[for="${escapeCssAttr(id)}"]`);
+        if (lbl?.textContent) return stripInvisible(lbl.textContent).slice(0, 80);
+      } catch { /* ignore malformed DOM id */ }
     }
     const parentLabel = el.closest?.('label');
     if (parentLabel?.textContent) return stripInvisible(parentLabel.textContent).slice(0, 80);
@@ -351,13 +359,21 @@ export function batchFillFormInDom(doc, fieldMap) {
   };
   collectControls(doc);
 
+  const escapeCssAttr = (val) => String(val)
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\d ')
+    .replace(/\n/g, '\\a ');
+
   const labelFor = (el, rootNode) => {
     const aria = el.getAttribute?.('aria-label');
     if (aria) return aria;
     const id = el.id || el.getAttribute?.('id');
     if (id && rootNode?.querySelector) {
-      const lbl = rootNode.querySelector(`label[for="${id.replace(/"/g, '\\"')}"]`);
-      if (lbl?.textContent) return lbl.textContent;
+      try {
+        const lbl = rootNode.querySelector(`label[for="${escapeCssAttr(id)}"]`);
+        if (lbl?.textContent) return lbl.textContent;
+      } catch { /* ignore malformed DOM id */ }
     }
     return el.closest?.('label')?.textContent || el.getAttribute?.('placeholder') || '';
   };
