@@ -609,8 +609,8 @@ test('5. Real Headless Chrome Mock ATS E2E: Delayed confirmation, one-time submi
           res.end('<!doctype html><html><head><title>Orbital Labs — Role</title></head><body><h1>Orbital Labs — Role</h1><p>Done loading page.</p></body></html>');
           return;
         }
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         if (u === '/apply/confirm/done') {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
           // Confirmation message renders asynchronously after 450ms delay to test bounded confirmation polling!
           res.end(`<!doctype html><html><head><title>Status</title></head><body>
             <div id="status">Processing submission...</div>
@@ -623,12 +623,26 @@ test('5. Real Headless Chrome Mock ATS E2E: Delayed confirmation, one-time submi
           return;
         }
         if (u === '/apply/unconf/next') {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end('<!doctype html><html><head><title>Portal</title></head><body><p>Process step ended.</p></body></html>');
           return;
         }
+        const ALLOWED_FORM_ACTIONS = Object.freeze({
+          '/apply/confirm': '/apply/confirm',
+          '/apply/reject': '/apply/reject',
+          '/apply/unconf': '/apply/unconf',
+          '/apply/same200': '/apply/same200',
+        });
+        const safeAction = Object.prototype.hasOwnProperty.call(ALLOWED_FORM_ACTIONS, u) ? ALLOWED_FORM_ACTIONS[u] : null;
+        if (!safeAction) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Not Found');
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(`<!doctype html><html><head><title>Mock ATS — Senior Distributed Systems Engineer</title></head><body>
           <h1>Mock ATS — Senior Distributed Systems Engineer</h1>
-          <form id="app" action="${u}" method="POST">
+          <form id="app" action="${safeAction}" method="POST">
             <label for="full_name">Full Name</label>
             <input id="full_name" name="full_name" type="text" required />
             <label for="email">Email</label>

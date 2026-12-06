@@ -574,7 +574,7 @@ test('9. Default CDP Chrome launch uses windowsHide: false, --new-window, visibl
     assert.equal(capturedSpawn.options.detached, true);
     assert.equal(capturedSpawn.options.stdio, 'ignore');
     assert.ok(capturedSpawn.args.includes('--new-window'), 'Must include --new-window so Chrome creates a visible window');
-    assert.ok(capturedSpawn.args.includes('https://www.linkedin.com/login'), 'Must pass initial URL');
+    assert.ok(Array.isArray(capturedSpawn.args) && capturedSpawn.args.some(a => a === 'https://www.linkedin.com/login'), 'Must pass initial URL');
     assert.ok(!capturedSpawn.args.some(a => /--headless|--no-startup-window/i.test(a)), 'Must never pass --headless or --no-startup-window');
 
     const defaultArgs = buildChromeLaunchArgs({ port: 9222, profileDir: path.join(ws, 'workspace', '.chrome-profile') });

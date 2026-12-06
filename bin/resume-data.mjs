@@ -1262,10 +1262,13 @@ function parseWorkHistorySection(sectionLines) {
     if (!isBullet && !currentRole && line.length <= 120) {
       const nextIdx = sectionLines.indexOf(raw) + 1;
       const nextLine = nextIdx < sectionLines.length ? sectionLines[nextIdx].replace(/[*_`]/g, '').trim() : '';
-      if (nextLine && DATE_RANGE_RE.test(nextLine) && nextLine.replace(DATE_RANGE_RE, '').replace(/[|()[\],–—-\s]/g, '').length < 18) {
+      const dm = nextLine ? nextLine.match(DATE_RANGE_RE) : null;
+      const nonDateRemainder = dm
+        ? `${nextLine.slice(0, dm.index)}${nextLine.slice(dm.index + dm[0].length)}`.replace(/[|()[\],–—-\s]/g, '')
+        : '';
+      if (dm && nonDateRemainder.length < 18) {
         // Combine into a synthetic role header handled on next iteration
         const parts = line.replace(/^#+\s*/, '').split(/\s*(?:\||—|–|\s-\s|\s+at\s+|@)\s*/i).map(s => s.trim()).filter(Boolean);
-        const dm = nextLine.match(DATE_RANGE_RE);
         const sp = normalizeResumeDate(dm[1], { defaultMonth: '01' });
         const ep = normalizeResumeDate(dm[2], { defaultMonth: '12' });
         currentRole = {

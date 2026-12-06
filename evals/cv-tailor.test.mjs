@@ -577,8 +577,8 @@ test('6. Multi-page PDF handling, long project descriptions, contact/links valid
     assert.equal(res.ok, true, res.error);
     assert.equal(res.state, 'resume_ready');
     assert.ok(res.page_count >= 2, `Expected multi-page PDF (>=2 pages), got ${res.page_count}`);
-    assert.ok(res.link_annotations.includes('https://github.com/tariq-synthetic'));
-    assert.ok(res.link_annotations.includes('https://tariq-synthetic.example.dev'));
+    assert.ok(Array.isArray(res.link_annotations) && res.link_annotations.some(u => u === 'https://github.com/tariq-synthetic'));
+    assert.ok(Array.isArray(res.link_annotations) && res.link_annotations.some(u => u === 'https://tariq-synthetic.example.dev'));
 
     // Assert zero .html files anywhere inside workspace
     const walkHtml = (dir) => {
@@ -644,7 +644,7 @@ test('7. Chrome CDP Page.printToPDF (in-memory Page.setDocumentContent) renders 
       assert.equal(res.ok, true, res.error);
       assert.equal(res.engine, 'chrome_cdp_print_to_pdf');
       assert.ok(/[\u0600-\u06FF\uFE70-\uFEFF]/.test(res.validation.extracted_text), 'Arabic glyphs must be preserved in extracted PDF text');
-      assert.ok(res.link_annotations.includes('https://github.com/karim-synthetic'));
+      assert.ok(Array.isArray(res.link_annotations) && res.link_annotations.some(u => u === 'https://github.com/karim-synthetic'));
       assert.equal(fs.existsSync(path.join(path.dirname(pdfPath), 'resume.html')), false);
     } finally {
       fs.rmSync(ws, { recursive: true, force: true });
