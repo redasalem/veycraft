@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/redasalem/veycraft/schemas/gmail-policy.schema.json",
+  "title": "Veycraft Gmail Career Intelligence Policy (Stage 1)",
+  "description": "User-controlled consent, disclosure, external-AI opt-in, mailbox filter, and temporary cache policy for Gmail Career Intelligence. Stored outside the Git repository under ~/.veycraft/gmail-policy.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "provider",
+    "gwscli_profile",
+    "disclosure_acknowledged",
+    "mailbox_access_consent",
+    "external_ai_processing_opt_in",
+    "filters",
+    "retention"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "provider": {
+      "enum": ["gwscli", "mock", "gmail_mcp"]
+    },
+    "gwscli_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["isolation_mode", "profile_name"],
+      "properties": {
+        "isolation_mode": {
+          "enum": ["verified_isolated_profile", "unverified_fail_closed"]
+        },
+        "profile_name": { "type": ["string", "null"] }
+      }
+    },
+    "disclosure_acknowledged": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["acknowledged", "policy_version", "acknowledged_at"],
+      "properties": {
+        "acknowledged": { "type": "boolean" },
+        "policy_version": { "type": "string", "minLength": 1 },
+        "acknowledged_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "mailbox_access_consent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["granted", "policy_version", "granted_at", "scope_acknowledged_mailbox_wide"],
+      "properties": {
+        "granted": { "type": "boolean" },
+        "policy_version": { "type": "string", "minLength": 1 },
+        "granted_at": { "type": ["string", "null"], "format": "date-time" },
+        "scope_acknowledged_mailbox_wide": { "type": "boolean" }
+      }
+    },
+    "external_ai_processing_opt_in": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "configured_provider", "configured_model", "disclosed_purpose", "opted_in_at"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "configured_provider": { "type": ["string", "null"] },
+        "configured_model": { "type": ["string", "null"] },
+        "disclosed_purpose": { "type": ["string", "null"] },
+        "opted_in_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "filters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configured",
+        "mode",
+        "label_ids",
+        "resolved_labels",
+        "allowed_sender_domains",
+        "excluded_sender_domains",
+        "initial_lookback_days",
+        "exclude_spam_trash_promos"
+      ],
+      "properties": {
+        "configured": { "type": "boolean" },
+        "mode": {
+          "enum": ["label_scoped", "sender_domain_scoped", "combined"]
+        },
+        "label_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "resolved_labels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "name": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "allowed_sender_domains": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 3 }
+        },
+        "excluded_sender_domains": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 3 }
+        },
+        "initial_lookback_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "exclude_spam_trash_promos": { "type": "boolean" }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "max_cache_hours", "auto_prune_on_sync", "privacy_review_status"],
+      "properties": {
+        "mode": { "const": "temporary_cache_only" },
+        "max_cache_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 168
+        },
+        "auto_prune_on_sync": { "type": "boolean" },
+        "privacy_review_status": {
+          "enum": ["pending_review", "approved"]
+        }
+      }
+    }
+  }
+}
