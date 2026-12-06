@@ -14,7 +14,8 @@
 - [HIRED.md](HIRED.md): Authentic community outcomes ledger (strictly separated from maintainer origin).
 - [ACCEPTANCE.md](ACCEPTANCE.md): Contributor contract mapping Veycraft invariants to deterministic CLI and CI checks.
 - [docs/DECISIONS.md](docs/DECISIONS.md): Lightweight immutable Architecture Decision Records (ADRs) for core boundaries.
-- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0` through `v3.1.1`).
+- [docs/FREELANCE_MISSION_CONTROL.md](docs/FREELANCE_MISSION_CONTROL.md): Architecture, schema v1.0, migration, and CLI guide for Freelance Mission Control (`veycraft freelance`).
+- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0` through `v3.2.0`).
 - [README.md](README.md) & [README.ar.md](README.ar.md): English & RTL Arabic landing pages, CV tailoring preview, and installation guide.
 - [docs/index.html](docs/index.html) & [docs/demo-dashboard.html](docs/demo-dashboard.html): Static primary CV Tailoring Demo and secondary Application Tracking Dashboard preview.
 - [docs/SKILL_CATALOG.md](docs/SKILL_CATALOG.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), [docs/OPTIONAL_MCP_PLUGINS.md](docs/OPTIONAL_MCP_PLUGINS.md): Deep documentation.
@@ -68,5 +69,5 @@
 - [Sample Interrogation Transcript](examples/outputs/sample-interrogation-transcript.md): Readiness gate onboarding transcript.
 - [Native Zero-Dependency MCP Server](mcp/README.md): Built-in stdio JSON-RPC 2.0 MCP server (`npx -y veycraft mcp`, `bin/mcp-server.mjs`) exposing 8 strictly offline, read-only tools (`veycraft_doctor`, `veycraft_route`, `veycraft_audit`, `veycraft_verify`, `veycraft_pre_submit`, `veycraft_career_summary`, `veycraft_career_next`, `veycraft_get_skill`) and allowlisted `veycraft://` resources (`manifest`, `registry`, `invariants`, `skill/{name}`) with zero PII exposure.
 - [MCP Bundle Examples](mcp/mcp.template.json): Portable Playwright + optional Notion MCP configuration.
-- [Zero-Dependency CLI](bin/cli.mjs): Cross-platform installer & validator supporting `init`, `audit`, `proof`, `eval`, `pre-submit`, `doctor`, `status`, `dashboard`, `bundle`, `unlock`, `backup`, `login`, `mcp`, `sync-mcp`, and `update`.
+- [Zero-Dependency CLI](bin/cli.mjs): Cross-platform installer & validator supporting `init`, `audit`, `proof`, `eval`, `pre-submit`, `doctor`, `status`, `dashboard`, `bundle`, `unlock`, `backup`, `login`, `mcp`, `sync-mcp`, `update`, and `freelance` (Freelance Mission Control CRM, intelligence, delivery & bookkeeping analytics).
 - [Quick Tailoring Workflow](.agent/workflows/quick-tailor.md): Fast-start CV tailoring from 1 CV + 1 JD with human fact confirmation and zero browser login required.

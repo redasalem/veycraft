@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-06 — Freelance Mission Control, Repository Integrity Gate & CI Hardening
+
+### Added
+- **Freelance Mission Control (`veycraft freelance`, `bin/freelance-store.mjs`, `bin/freelance-intelligence.mjs`, `bin/freelance-delivery.mjs`, `bin/freelance-cli.mjs`, `schemas/freelance-mission-control.schema.json`, `docs/FREELANCE_MISSION_CONTROL.md`):**
+  - **Local-First Freelance CRM:** Structured private storage under gitignored `logs/freelance/mission-control.json` (Draft 2020-12 schema v1.0) with single-writer PID+nonce locking, atomic writes, backup snapshots, corrupt-store quarantine & recovery (`veycraft freelance recover`), cross-source opportunity deduplication, client evidence tracking, response logging, follow-up scheduling, and idempotent `--dry-run`/`--apply` migration from legacy `tracker/freelance-proposals.md`.
+  - **Opportunity & Evidence-Only Client Risk Intelligence (`veycraft freelance evaluate`, `client risk`):** Matches project requirements against verified owner skills via `bin/job-matching.mjs`, identifies missing qualifications and uncertainties, checks budget feasibility against owner floors, flags unrealistic deadlines and suspicious requirements / prompt-injection attempts, and evaluates client risk strictly from verifiable evidence (`confirmed_facts`, `risk_signals`, `unknown_information`) without ever inventing client trust scores.
+  - **Proposal Generation & Human-Controlled Approval (`veycraft freelance draft`, `proposal review|approve|submit`):** Generates anti-slop grounded proposals (`0` banned clichés, `0` prose em-dashes) with scope-calibrated pricing/delivery estimates, deliverables, exclusions, clarification questions, and advisory negotiation notes; binds explicit human approval to a SHA-256 payload hash, automatically invalidates approval on any edit (`edited_after_approval`), and blocks live submission while `dry_run: true`.
+  - **Project Delivery, Bookkeeping & Business Analytics (`veycraft freelance project`, `payment`, `analytics`, `report`):** Supports accepted-proposal agreements, milestones, tasks/deliverables, revision rounds (`in_scope`/`out_of_scope` + `revision_limit` warnings), completion evidence, project closure warnings, multi-currency bookkeeping-only payment tracking (`bookkeeping_only: true`), and deterministic business analytics + Markdown reports separating `recorded_facts`, `estimates_and_projections`, `incomplete_data_notes`, and `sample_sufficiency` (`MIN_SAMPLE_SIZE = 5`).
+  - **Skill & Test Integration:** Integrated `veycraft freelance` into `skills/55-freelance-profile-and-service-publisher.md` and `skills/56-freelance-offer-radar-and-batch-bidder.md` without redundant standalone skills, backed by 9 new unit, negative, migration, recovery, delivery, analytics, and CLI journey tests (`evals/freelance-mission-control.test.mjs`).
+- **Repository Integrity Gate, CI Hardening & Architecture Decision Log (`scripts/verify-repo-integrity.mjs`, `evals/repo-integrity.test.mjs`, `docs/DECISIONS.md`):**
+  - Added zero-dependency check-only repository integrity gate (content/table/link/anchor/symlink checks, repo-wide Unicode/BiDi scan, secret & local-path hygiene with local MCP/override regression coverage, CI workflow hardening, CLI/CI syntax parity, and doc/IDE consistency), hardened GitHub Actions workflows, standardized `workspace/.chrome-profile/` references, and recorded ADRs `D-01` through `D-07`.
+
+### Operational Boundaries & Known Limitations (Freelance Mission Control)
+- **Deterministic Local Intelligence:** Opportunity evaluation, client risk analysis, and proposal drafting use deterministic local rules rather than live external LLM API calls.
+- **No Automatic External Actions Inside CRM Commands:** CRM commands perform no automatic marketplace browsing, proposal submission, or negotiation commitments; external proposal submission always requires explicit user approval and respects `dry_run: true`.
+- **Bookkeeping-Only Payments:** Payment records are strictly local bookkeeping (`bookkeeping_only: true`) with no payment gateway integration, wallet custody, cryptocurrency transfer, or automated currency conversion (multi-currency totals remain grouped per ISO currency).
+
 ## [3.1.1] - 2026-11-30 — Cross-Platform CI & Headless Chrome Reliability Patch
 
 ### Fixed
