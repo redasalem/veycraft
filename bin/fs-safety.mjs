@@ -1099,3 +1099,63 @@ export function extractDocxText(rawBuf, limits = {}) {
   }
   return combined;
 }
+
+// ---------------- Strict WHATWG URL & Allowlisted Hostname Helpers ----------------
+
+const STANDARD_HTTP_PORTS = Object.freeze({ 'http:': '80', 'https:': '443' });
+
+export function normalizeHostname(rawHostname) {
+  if (typeof rawHostname !== 'string') return '';
+  let h = rawHostname.trim().toLowerCase();
+  if (!h || /\s/.test(h)) return '';
+  // Strip at most one trailing DNS root dot (e.g. "linkedin.com." -> "linkedin.com")
+  if (h.endsWith('.')) h = h.slice(0, -1);
+  if (!h || h.startsWith('.') || h.endsWith('.') || h.includes('..')) return '';
+  return h;
+}
+
+export function parseValidatedHttpUrl(rawUrl, {
+  allowCredentials = false,
+  standardPortsOnly = false,
+  allowedPorts = null,
+} = {}) {
+  if (typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.startsWith('//') || /\s/.test(trimmed)) return null;
+  let u;
+  try {
+    u = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  if (!allowCredentials && (u.username || u.password)) return null;
+  const hostname = normalizeHostname(u.hostname);
+  if (!hostname) return null;
+  if (u.port) {
+    if (allowedPorts && !allowedPorts.has(u.port)) return null;
+    if (standardPortsOnly && u.port !== STANDARD_HTTP_PORTS[u.protocol]) return null;
+  }
+  return {
+    url: u,
+    hostname,
+    protocol: u.protocol,
+    port: u.port,
+  };
+}
+
+export function matchesAllowedDomain(hostname, allowedDomain) {
+  const h = normalizeHostname(hostname);
+  const d = normalizeHostname(allowedDomain);
+  if (!h || !d) return false;
+  return h === d || h.endsWith(`.${d}`);
+}
+
+export function matchesAnyAllowedDomain(hostname, allowedDomains = []) {
+  const h = normalizeHostname(hostname);
+  if (!h || !Array.isArray(allowedDomains)) return false;
+  for (const domain of allowedDomains) {
+    if (matchesAllowedDomain(h, domain)) return true;
+  }
+  return false;
+}

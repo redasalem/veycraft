@@ -21,7 +21,16 @@ import {
   migrateLegacyChromeProfile,
 } from './core-ops.mjs';
 import { evaluatePreSubmitGate } from './career-intelligence.mjs';
-import { isBlockedSsrfUrl, isObj, isWithinDir, refuseSymlink, resolveAndValidateSsrfHost, writeAtomic } from './fs-safety.mjs';
+import {
+  isBlockedSsrfUrl,
+  isObj,
+  isWithinDir,
+  matchesAnyAllowedDomain,
+  parseValidatedHttpUrl,
+  refuseSymlink,
+  resolveAndValidateSsrfHost,
+  writeAtomic,
+} from './fs-safety.mjs';
 import {
   computeApplicationPayloadSha256,
   extractApplicationOrigin,
@@ -272,6 +281,73 @@ const READ_ONLY_EVAL_SAFE_PROPS = new Set([
 ]);
 const READ_ONLY_EVAL_BLOCKED_TOKENS_RE = /\b(?:submit|click|dispatchEvent|fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|eval|Function|constructor|__proto__|prototype|Reflect|Proxy|setTimeout|setInterval|requestAnimationFrame|import|open|assign|replace|reload|postMessage|write|writeln|insertAdjacentHTML|appendChild|removeChild|remove|setAttribute|removeAttribute|focus|blur|select|execCommand|cookie|localStorage|sessionStorage|indexedDB|history)\b/i;
 
+const PURE_LITERAL_KEYWORDS = new Set(['true', 'false', 'null', 'undefined']);
+const PURE_LITERAL_MULTI_OPS = Object.freeze(['===', '!==', '==', '!=', '<=', '>=', '&&', '||']);
+const PURE_LITERAL_SINGLE_OPS = new Set(['+', '-', '*', '/', '%', '(', ')', '?', ':', '!', '<', '>']);
+
+// Deterministic O(n) single-pass scanner for pure literal/arithmetic/comparison expressions (immune to ReDoS).
+export function isPureLiteralOrArithmeticExpression(s) {
+  if (typeof s !== 'string' || s.length === 0 || s.length > 400) return false;
+  const len = s.length;
+  let i = 0;
+  let sawToken = false;
+  while (i < len) {
+    const ch = s[i];
+    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+      i += 1;
+      continue;
+    }
+    if ((ch === "'" && s[i + 1] === "'") || (ch === '"' && s[i + 1] === '"')) {
+      sawToken = true;
+      i += 2;
+      continue;
+    }
+    if (ch >= '0' && ch <= '9') {
+      sawToken = true;
+      while (i < len && s[i] >= '0' && s[i] <= '9') i += 1;
+      if (i < len && s[i] === '.') {
+        i += 1;
+        if (i >= len || s[i] < '0' || s[i] > '9') return false;
+        while (i < len && s[i] >= '0' && s[i] <= '9') i += 1;
+      }
+      if (i < len && (s[i] === '.' || (s[i] >= 'A' && s[i] <= 'Z') || (s[i] >= 'a' && s[i] <= 'z') || s[i] === '_' || s[i] === '$')) {
+        return false;
+      }
+      continue;
+    }
+    if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch === '_' || ch === '$') {
+      const start = i;
+      i += 1;
+      while (
+        i < len &&
+        ((s[i] >= 'A' && s[i] <= 'Z') || (s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] === '_' || s[i] === '$')
+      ) {
+        i += 1;
+      }
+      if (!PURE_LITERAL_KEYWORDS.has(s.slice(start, i))) return false;
+      sawToken = true;
+      continue;
+    }
+    let matchedMulti = false;
+    for (const op of PURE_LITERAL_MULTI_OPS) {
+      if (s.startsWith(op, i)) {
+        sawToken = true;
+        i += op.length;
+        matchedMulti = true;
+        break;
+      }
+    }
+    if (matchedMulti) continue;
+    if (PURE_LITERAL_SINGLE_OPS.has(ch)) {
+      sawToken = true;
+      i += 1;
+      continue;
+    }
+    return false;
+  }
+  return sawToken;
+}
+
 // Strict fail-closed allowlist for `cdp eval` (never relies solely on a regex blacklist).
 export function validateReadOnlyCdpEvalExpression(rawExpr) {
   const expr = String(rawExpr ?? '').trim();
@@ -292,10 +368,9 @@ export function validateReadOnlyCdpEvalExpression(rawExpr) {
     };
   }
 
-  // 1. Pure literal / arithmetic / comparison expression (no identifiers other than true/false/null/undefined)
+  // 1. Pure literal / arithmetic / comparison expression (linear O(n) single-pass scanner; zero ReDoS backtracking)
   const strippedStrings = expr.replace(/'[^']*'/g, "''").replace(/"[^"]*"/g, '""');
-  const pureLiteralRe = /^(?:true|false|null|undefined|\d+(?:\.\d+)?|''|""|\s|[+\-*/%()?:!&|<>===])+$/;
-  if (pureLiteralRe.test(strippedStrings)) {
+  if (isPureLiteralOrArithmeticExpression(strippedStrings)) {
     return { ok: true, kind: 'pure_literal_or_arithmetic', expression: expr };
   }
 
@@ -2980,31 +3055,37 @@ export function validateUploadTriggerTarget(targetInfo = {}, selector = '') {
   };
 }
 
+const CDP_PLATFORM_DOMAIN_ALLOWLIST = Object.freeze([
+  { platform: 'linkedin', domains: ['linkedin.com'] },
+  { platform: 'greenhouse', domains: ['greenhouse.io'] },
+  { platform: 'lever', domains: ['lever.co'] },
+  { platform: 'ashby', domains: ['ashbyhq.com'] },
+  { platform: 'workday', domains: ['myworkdayjobs.com', 'workday.com'] },
+  { platform: 'taleo', domains: ['taleo.net', 'oraclecloud.com'] },
+  { platform: 'smartrecruiters', domains: ['smartrecruiters.com'] },
+  { platform: 'breezyhr', domains: ['breezy.hr'] },
+  { platform: 'wellfound', domains: ['wellfound.com'] },
+  { platform: 'wuzzuf', domains: ['wuzzuf.net'] },
+  { platform: 'upwork', domains: ['upwork.com'] },
+  { platform: 'fiverr', domains: ['fiverr.com'] },
+  { platform: 'mostaql', domains: ['mostaql.com'] },
+  { platform: 'khamsat', domains: ['khamsat.com'] },
+  { platform: 'freelancer', domains: ['freelancer.com'] },
+  { platform: 'malt', domains: ['malt.com', 'malt.fr', 'malt.de', 'malt.es', 'malt.nl', 'malt.uk', 'malt.be'] },
+  { platform: 'indeed', domains: ['indeed.com', 'indeed.co.uk', 'indeed.de', 'indeed.fr', 'indeed.ca', 'indeed.nl', 'indeed.es', 'indeed.ae', 'indeed.com.eg'] },
+  { platform: 'glassdoor', domains: ['glassdoor.com', 'glassdoor.co.uk', 'glassdoor.de', 'glassdoor.fr', 'glassdoor.ca'] },
+  { platform: 'stepstone', domains: ['stepstone.de', 'stepstone.at', 'stepstone.ch', 'stepstone.be', 'stepstone.nl', 'stepstone.fr', 'stepstone.com', 'stepstone.example'] },
+  { platform: 'naukri', domains: ['naukri.com'] },
+]);
+
 export function inferPlatformFromUrl(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== 'string') return null;
-  try {
-    const h = new URL(rawUrl).hostname.toLowerCase();
-    if (h.includes('linkedin.com')) return 'linkedin';
-    if (h.includes('greenhouse.io')) return 'greenhouse';
-    if (h.includes('lever.co')) return 'lever';
-    if (h.includes('ashbyhq.com')) return 'ashby';
-    if (h.includes('myworkdayjobs.com') || h.includes('workday.com')) return 'workday';
-    if (h.includes('taleo.net') || h.includes('oraclecloud.com')) return 'taleo';
-    if (h.includes('smartrecruiters.com')) return 'smartrecruiters';
-    if (h.includes('breezy.hr')) return 'breezyhr';
-    if (h.includes('wellfound.com')) return 'wellfound';
-    if (h.includes('wuzzuf.net')) return 'wuzzuf';
-    if (h.includes('upwork.com')) return 'upwork';
-    if (h.includes('fiverr.com')) return 'fiverr';
-    if (h.includes('mostaql.com')) return 'mostaql';
-    if (h.includes('khamsat.com')) return 'khamsat';
-    if (h.includes('freelancer.com')) return 'freelancer';
-    if (h.includes('malt.')) return 'malt';
-    if (h.includes('indeed.')) return 'indeed';
-    if (h.includes('glassdoor.')) return 'glassdoor';
-    if (h.includes('stepstone.')) return 'stepstone';
-    if (h.includes('naukri.com')) return 'naukri';
-  } catch { /* ignore */ }
+  const parsed = parseValidatedHttpUrl(rawUrl, { allowCredentials: false, standardPortsOnly: true });
+  if (!parsed) return null;
+  for (const entry of CDP_PLATFORM_DOMAIN_ALLOWLIST) {
+    if (matchesAnyAllowedDomain(parsed.hostname, entry.domains)) {
+      return entry.platform;
+    }
+  }
   return null;
 }
 
