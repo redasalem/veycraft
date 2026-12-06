@@ -9,11 +9,25 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: validate-repo-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "22"
+
+      - name: Repository engineering integrity, CI hardening & doc parity gate
+        run: node scripts/verify-repo-integrity.mjs
 
       - name: Validate all JSON files & zero-dependency invariant
         run: |
@@ -202,8 +216,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -212,6 +229,15 @@ jobs:
       - name: Check CLI syntax, npm package manifest & run deterministic Skill Eval Harness + Journey Tests
         run: |
           node --check bin/fs-safety.mjs
+          node --check bin/application-state.mjs
+          node --check bin/resume-data.mjs
+          node --check bin/job-matching.mjs
+          node --check bin/job-triage.mjs
+          node --check bin/pdf-engine.mjs
+          node --check bin/cv-tailor.mjs
+          node --check bin/guided-fill.mjs
+          node --check bin/post-submit.mjs
+          node --check bin/submission-engine.mjs
           node --check bin/core-ops.mjs
           node --check bin/mcp-server.mjs
           node --check bin/ui-server.mjs
@@ -223,6 +249,7 @@ jobs:
           node --check bin/fast-ops.mjs
           node --check bin/browser-payloads.mjs
           node --check bin/cdp-ops.mjs
+          node --check scripts/verify-repo-integrity.mjs
           npm run pack:check
           node ./bin/cli.mjs --version --json
           node ./bin/cli.mjs eval --baseline
