@@ -22,5 +22,9 @@ Git ignore is an accidental-add safeguard, not encryption or history removal. Re
 - Canonical source of truth: **`https://github.com/redasalem/veycraft`**, created and maintained by **Reda Salem (`@redasalem`)** — see [`NOTICE`](NOTICE), [`AUTHORS.md`](AUTHORS.md), [`PROVENANCE.json`](PROVENANCE.json), and [`.github/CODEOWNERS`](.github/CODEOWNERS).
 - All official commits and release tags (`v*`) on `main` are cryptographically signed with an Ed25519 SSH signing key registered to `@redasalem` and enforced via GitHub branch/tag protection.
 
+## Static Analysis & CodeQL Hardening
+- **Strict WHATWG URL & hostname allowlisting (`bin/fs-safety.mjs`, `bin/cdp-ops.mjs`, `bin/job-triage.mjs`):** Platform inference and canonical ATS IDs parse URLs with standard WHATWG `URL`, reject non-`http:`/`https:` schemes, embedded credentials, and non-standard ports, normalize trailing DNS dots and punycode, and match exact/subdomain allowlists instead of substring checks.
+- **Linear-time evaluation & selector escaping (`bin/cdp-ops.mjs`, `bin/browser-payloads.mjs`, `bin/resume-data.mjs`):** Read-only `cdp eval` literal/arithmetic verification uses a deterministic `O(n)` single-pass scanner immune to ReDoS; DOM label selectors escape backslashes, quotes, and newlines safely; resume date-range parsing slices matched spans directly while preserving Arabic/Unicode content. Regression coverage lives in `evals/codeql-remediation.test.mjs`.
+
 ## Vulnerability reporting
 Use GitHub private vulnerability reporting in the repository Security tab when available, or contact the maintainer privately through their GitHub profile.

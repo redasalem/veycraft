@@ -6,7 +6,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { isObj, refuseSymlink, writeAtomic } from './fs-safety.mjs';
+import {
+  isObj,
+  matchesAllowedDomain,
+  matchesAnyAllowedDomain,
+  parseValidatedHttpUrl,
+  refuseSymlink,
+  writeAtomic,
+} from './fs-safety.mjs';
 import {
   loadCandidateMatchContext,
   matchCandidateToJob,
@@ -102,31 +109,35 @@ function cleanStr(val, maxLen = 200) {
   return s ? s.slice(0, maxLen) : null;
 }
 
+const TRIAGE_PLATFORM_DOMAIN_ALLOWLIST = Object.freeze([
+  { platform: 'greenhouse', domains: ['greenhouse.io'] },
+  { platform: 'lever', domains: ['lever.co'] },
+  { platform: 'ashby', domains: ['ashbyhq.com'] },
+  { platform: 'workday', domains: ['myworkdayjobs.com', 'workday.com'] },
+  { platform: 'smartrecruiters', domains: ['smartrecruiters.com'] },
+  { platform: 'workable', domains: ['workable.com'] },
+  { platform: 'linkedin', domains: ['linkedin.com'] },
+  { platform: 'remotive', domains: ['remotive.com'] },
+  { platform: 'arbeitnow', domains: ['arbeitnow.com'] },
+  { platform: 'remoteok', domains: ['remoteok.com'] },
+  { platform: 'indeed', domains: ['indeed.com', 'indeed.co.uk', 'indeed.de', 'indeed.fr', 'indeed.ca', 'indeed.nl', 'indeed.es', 'indeed.ae', 'indeed.com.eg'] },
+  { platform: 'wellfound', domains: ['wellfound.com'] },
+  { platform: 'stepstone', domains: ['stepstone.de', 'stepstone.at', 'stepstone.ch', 'stepstone.be', 'stepstone.nl', 'stepstone.fr', 'stepstone.com', 'stepstone.example'] },
+]);
+
 function isSafeHttpUrl(val) {
-  return typeof val === 'string' && /^https?:\/\/[^\s]+$/i.test(val.trim());
+  return parseValidatedHttpUrl(val, { allowCredentials: false }) !== null;
 }
 
 function inferPlatformFromUrl(rawUrl, fallback = 'feed') {
-  if (!isSafeHttpUrl(rawUrl)) return fallback;
-  try {
-    const host = new URL(rawUrl).hostname.toLowerCase();
-    if (host.includes('greenhouse.io')) return 'greenhouse';
-    if (host.includes('lever.co')) return 'lever';
-    if (host.includes('ashbyhq.com')) return 'ashby';
-    if (host.includes('myworkdayjobs.com') || host.includes('workday.com')) return 'workday';
-    if (host.includes('smartrecruiters.com')) return 'smartrecruiters';
-    if (host.includes('workable.com')) return 'workable';
-    if (host.includes('linkedin.com')) return 'linkedin';
-    if (host.includes('remotive.com')) return 'remotive';
-    if (host.includes('arbeitnow.com')) return 'arbeitnow';
-    if (host.includes('remoteok.com')) return 'remoteok';
-    if (host.includes('indeed.com')) return 'indeed';
-    if (host.includes('wellfound.com')) return 'wellfound';
-    if (host.includes('stepstone.')) return 'stepstone';
-    return host.replace(/^www\./, '').split('.')[0] || fallback;
-  } catch {
-    return fallback;
+  const parsed = parseValidatedHttpUrl(rawUrl, { allowCredentials: false, standardPortsOnly: true });
+  if (!parsed) return fallback;
+  for (const entry of TRIAGE_PLATFORM_DOMAIN_ALLOWLIST) {
+    if (matchesAnyAllowedDomain(parsed.hostname, entry.domains)) {
+      return entry.platform;
+    }
   }
+  return parsed.hostname.replace(/^www\./, '').split('.')[0] || fallback;
 }
 
 // ---------------- Cross-Feed Job Deduplication Engine ----------------
@@ -273,7 +284,7 @@ export function extractStableProviderJobId(item = {}, canonicalUrl = null) {
       }
 
       // Workday: *.myworkdayjobs.com/.../job/..._<reqId>
-      if (host.includes('myworkdayjobs.com')) {
+      if (matchesAllowedDomain(host, 'myworkdayjobs.com')) {
         const m = p.match(/[_/](R?\d{4,}|JR\d{3,}|REQ[-_]?\d{3,})$/i);
         if (m) return { stable_id: `ats:workday:${host}:${m[1].toUpperCase()}`, provider_scope: `ats:workday:${host}` };
       }
