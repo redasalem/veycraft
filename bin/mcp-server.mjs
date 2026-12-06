@@ -81,7 +81,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   {
     name: 'veycraft_doctor',
     title: 'Veycraft Workspace Doctor (Offline)',
-    description: 'Inspect local Veycraft workspace readiness, config integrity, and link syntax/SSRF hygiene strictly offline without writing hooks or making network calls.',
+    description: 'Inspect local Veycraft workspace readiness, config integrity, Chrome/MCP setup, and link syntax/SSRF hygiene strictly offline without mutating files or making network calls. Use at session start or when diagnosing missing context/config files. Do NOT use for per-application caps, deduplication, or blacklist checks (use veycraft_pre_submit instead).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -90,12 +90,22 @@ export const TOOL_DEFINITIONS = Object.freeze([
         global: { type: 'boolean', description: 'Inspect the global ~/.veycraft root instead of the workspace root.' },
       },
     },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        version: { type: 'string', description: 'Installed Veycraft CLI package version.' },
+        offline_mode: { type: 'boolean', description: 'True when executed strictly offline without network probes.' },
+        git_pre_commit_shield: { type: 'boolean', description: 'Whether the local Git pre-commit PII shield hook is active.' },
+        link_audit: { type: 'object', description: 'Offline link syntax and SSRF hygiene check results.' },
+      },
+      additionalProperties: true,
+    },
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
     name: 'veycraft_route',
     title: 'Veycraft Natural-Language Intent Router',
-    description: 'Route a natural-language career task to the smallest set of Veycraft workflow skills, readiness rules, required inputs, and offline fallbacks.',
+    description: 'Route a natural-language career or freelance request to the smallest matching set of Veycraft workflow skills, readiness rules, required inputs, and offline fallbacks. Use first whenever translating a user request into skills. Do NOT use to read the full body of a known skill (use veycraft_get_skill instead).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -104,12 +114,22 @@ export const TOOL_DEFINITIONS = Object.freeze([
         query: { type: 'string', minLength: 1, maxLength: 2000, description: 'Natural-language request or task description to route.' },
       },
     },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        intent: { type: 'string', description: 'Resolved canonical workflow intent identifier.' },
+        confidence_score: { type: 'number', description: 'Deterministic routing match confidence score (0-100).' },
+        skills: { type: 'array', items: { type: 'string' }, description: 'Ordered minimal list of skill names to load.' },
+        workflow: { type: ['string', 'null'], description: 'Optional matching workflow document path.' },
+      },
+      additionalProperties: true,
+    },
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
     name: 'veycraft_audit',
     title: 'Veycraft CV Hygiene Audit',
-    description: 'Audit a local CV file (.md, .txt, .html, .htm, .docx) inside the workspace for AI cliches, em-dashes, quantified impact metrics, length, placeholders, and PII/secret leaks.',
+    description: 'Score an existing or baseline CV file (.md, .txt, .html, .htm, .docx) inside the workspace for AI cliches, prose em-dashes, quantified impact metrics, length, placeholders, and PII/secret leaks. Use for initial CV quality audits before tailoring. Do NOT use to verify tailored per-job deliverables against a ground-truth facts file (use veycraft_verify instead).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -118,12 +138,21 @@ export const TOOL_DEFINITIONS = Object.freeze([
         path: { type: 'string', minLength: 1, description: 'Workspace-relative or in-workspace path to the CV file to audit.' },
       },
     },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        total_score: { type: 'number', description: 'Overall CV hygiene score (0-100).' },
+        cliches_found: { type: 'array', items: { type: 'string' }, description: 'Detected banned AI cliche phrases.' },
+        em_dash_count: { type: 'integer', description: 'Count of prose em-dash characters detected.' },
+      },
+      additionalProperties: true,
+    },
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
     name: 'veycraft_verify',
     title: 'Veycraft Tailored Artifact Verifier',
-    description: 'Verify tailored CV/application artifacts (.html, .txt, .md, .docx) inside the workspace against unrendered placeholders, banned cliches, and optional verified facts.',
+    description: 'Verify tailored CV/application output artifacts (.html, .txt, .md, .docx) or output folders inside the workspace for unrendered {{placeholders}}, banned cliches, and fabricated metrics or forbidden skills against an optional facts_path file. Use after tailoring a deliverable before review or submission. Do NOT use for general baseline CV scoring (use veycraft_audit instead).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -133,12 +162,21 @@ export const TOOL_DEFINITIONS = Object.freeze([
         facts_path: { type: 'string', minLength: 1, description: 'Optional path to a verified facts JSON/YAML file inside the workspace.' },
       },
     },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        ok: { type: 'boolean', description: 'True when all verification checks pass with zero blocking findings.' },
+        errors: { type: 'array', items: { type: 'string' }, description: 'Blocking compliance or placeholder findings.' },
+        warnings: { type: 'array', items: { type: 'string' }, description: 'Non-blocking advisory warnings.' },
+      },
+      additionalProperties: true,
+    },
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
     name: 'veycraft_pre_submit',
     title: 'Veycraft Pre-Submit Guardrail Evaluator',
-    description: 'Evaluate non-negotiable pre-submit gates (dry_run, deduplication, blacklist, daily/platform/warm-up caps, active hours, and optional draft hygiene) before any application action.',
+    description: 'Evaluate non-negotiable per-application pre-submit gates (dry_run, 60-day deduplication, employer/domain blacklist, daily/platform/warm-up caps, active hours, and optional outreach draft word cap and hygiene) immediately before filling or submitting an application. Do NOT use for general workspace setup diagnostics (use veycraft_doctor instead).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -153,12 +191,21 @@ export const TOOL_DEFINITIONS = Object.freeze([
         max_words: { type: 'integer', minimum: 1, maximum: 5000, description: 'Maximum allowed word count for draft/text (defaults to 75 when provided).' },
       },
     },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        allowed: { type: 'boolean', description: 'True only when all pre-submit safety gates pass.' },
+        blocked_reasons: { type: 'array', items: { type: 'string' }, description: 'Gate violation reasons blocking submission.' },
+        dry_run: { type: 'boolean', description: 'Active dry_run guardrail state.' },
+      },
+      additionalProperties: true,
+    },
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
     name: 'veycraft_career_summary',
     title: 'Veycraft Career Ledger Summary',
-    description: 'Read local v2 career ledger metrics (applications, funnel status counts, CV versions, and optional offline analytics with MIN_N=5 guardrails).',
+    description: 'Read aggregate local v2 career ledger metrics (submitted applications, funnel status counts, CV version registry counts, and optional offline analytics with MIN_N=5 sufficiency guardrails). Use for reporting and pipeline overview. Do NOT use to decide the next prioritized task or blocker to act on (use veycraft_career_next instead).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -166,12 +213,20 @@ export const TOOL_DEFINITIONS = Object.freeze([
         period: { type: 'string', minLength: 3, maxLength: 16, description: 'Optional analytics period filter: "all", ISO week "YYYY-Www", or month "YYYY-MM".' },
       },
     },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        summary: { type: 'object', description: 'Aggregate owner application counts, funnel stages, and overdue follow-up totals.' },
+        analytics: { type: ['object', 'null'], description: 'Optional period-filtered analytics with MIN_N=5 sufficiency flags.' },
+      },
+      additionalProperties: true,
+    },
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
     name: 'veycraft_career_next',
     title: 'Veycraft Next Workflow Action Queue',
-    description: 'Compute deterministic next-step recommendations across active runs, needs_review, follow-ups, and setup readiness from local workspace logs.',
+    description: 'Compute deterministic prioritized next-step actions across active runs, needs_review items, pending interviews/assessments, 7-day follow-ups, and setup blockers from local workspace logs. Use when deciding what action to perform next. Do NOT use for aggregate funnel statistics (use veycraft_career_summary instead).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -181,12 +236,20 @@ export const TOOL_DEFINITIONS = Object.freeze([
         language: { type: 'string', description: 'Optional language code (defaults to en).' },
       },
     },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        actions: { type: 'array', items: { type: 'object' }, description: 'Prioritized read-only workflow action queue items.' },
+        blockers: { type: 'array', items: { type: 'object' }, description: 'Detected setup or guardrail blockers requiring owner input.' },
+      },
+      additionalProperties: true,
+    },
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
     name: 'veycraft_get_skill',
     title: 'Veycraft Skill Playbook Reader',
-    description: 'Read an allowlisted Veycraft skill playbook (full Markdown or a single targeted heading section to save tokens) registered in skills/skills-manifest.json.',
+    description: 'Read an allowlisted Veycraft Markdown skill playbook (full text or a single targeted heading section to minimize token usage) registered in skills/skills-manifest.json. Use after veycraft_route identifies the exact skill name(s) needed. Do NOT pass natural-language queries here (use veycraft_route first).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -195,6 +258,15 @@ export const TOOL_DEFINITIONS = Object.freeze([
         name: { type: 'string', minLength: 1, description: 'Exact skill name from skills/skills-manifest.json.' },
         section: { type: 'string', minLength: 1, maxLength: 120, description: 'Optional H2/H3 heading substring (e.g., "Step-by-Step" or "Anti-Patterns") to return only matching section(s).' },
       },
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Canonical manifest skill name.' },
+        uri: { type: 'string', description: 'Allowlisted veycraft://skill/{name} resource URI.' },
+        content: { type: 'string', description: 'Requested skill Markdown body or matched section text.' },
+      },
+      additionalProperties: true,
     },
     annotations: READ_ONLY_ANNOTATIONS,
   },
@@ -523,6 +595,7 @@ export function createMcpDispatcher({
           validateArgsAgainstSchema(toolArgs, toolSpec.inputSchema);
           try {
             const data = await executeTool(msg.params.name, toolArgs);
+            const structured = isObj(data) ? data : { result: data };
             return {
               jsonrpc: '2.0',
               id: msg.id,
@@ -533,6 +606,7 @@ export function createMcpDispatcher({
                     text: JSON.stringify(data, null, 2),
                   },
                 ],
+                structuredContent: structured,
               },
             };
           } catch (toolErr) {

@@ -321,6 +321,8 @@ test('MCP tools/list, all 8 read-only offline tools, and resources read/template
         openWorldHint: false,
       });
       assert.equal(tool.inputSchema.additionalProperties, false);
+      assert.equal(tool.outputSchema?.type, 'object', `${tool.name} must expose an object outputSchema`);
+      assert.ok(tool.description.includes('Do NOT'), `${tool.name} description should include explicit disambiguation guidance`);
     }
 
     // 2. veycraft_doctor (must be offline + readOnly)
