@@ -140,6 +140,7 @@ let assistArgs = [];
 let submitArgs = [];
 let receiptArgs = [];
 let followUpArgs = [];
+let freelanceArgs = [];
 
 for (let i = 0; i < ARGV.length; i++) {
   if (positional[0] === 'career' && (positional[1] || '').toLowerCase() === 'sync') {
@@ -192,6 +193,10 @@ for (let i = 0; i < ARGV.length; i++) {
   }
   if (positional[0] === 'followup') {
     followUpArgs = ARGV.slice(i);
+    break;
+  }
+  if (positional[0] === 'freelance') {
+    freelanceArgs = ARGV.slice(i);
     break;
   }
   const a = ARGV[i];
@@ -2054,6 +2059,7 @@ Quick Start:
   veycraft submit <id|status|recover> [--approval-token <tok>] [--selector #submit_app] [--json] Guarded idempotent single-application submission
   veycraft receipt <capture|status|recover> <id> [--user-submitted] [--json] Capture post-submit receipt evidence & sync lifecycle
   veycraft followup <list|update> [id] [--status <s|...>] [--date YYYY-MM-DD] [--json] Local follow-up tracking (zero auto-send)
+  veycraft freelance <help|status|migrate|opp|client|proposal|response|followup|evaluate|draft|project|payment|analytics|report> [--json] Freelance Mission Control CRM, intelligence, delivery & bookkeeping analytics
 
 Core & Verification Commands:
   veycraft verify <dir|file> [--facts <json|md>]   Validate deliverables, ledgers, checkpoints, CV versions & plans
@@ -2100,7 +2106,7 @@ try {
     throw new Error(`Node.js >= 22 is required (found ${process.versions.node}). Upgrade from https://nodejs.org/.`);
   }
   if (argErr) throw new Error(argErr);
-  const subHasHelp = [...fastOpsArgs, ...cdpArgs, ...resumeArgs, ...matchArgs, ...careerSyncArgs, ...careerWriteArgs, ...preSubmitArgs].some(a => a === '--help' || a === '-h');
+  const subHasHelp = [...fastOpsArgs, ...cdpArgs, ...resumeArgs, ...matchArgs, ...careerSyncArgs, ...careerWriteArgs, ...preSubmitArgs, ...freelanceArgs].some(a => a === '--help' || a === '-h');
   const isMutatingLocalCommand =
     command === 'init' ||
     command === 'onboard' ||
@@ -2268,6 +2274,19 @@ try {
   else if (command === 'followup') {
     const { runFollowUpCli } = await import('./post-submit.mjs');
     const res = runFollowUpCli(ROOT, followUpArgs, { home: HOME });
+    if (res.json) {
+      console.log(JSON.stringify(res.data, null, 2));
+    } else {
+      for (const line of res.lines) {
+        if (res.exitCode !== 0) fail(line);
+        else info(line);
+      }
+    }
+    if (res.exitCode !== 0) process.exitCode = res.exitCode;
+  }
+  else if (command === 'freelance') {
+    const { runFreelanceCli } = await import('./freelance-cli.mjs');
+    const res = runFreelanceCli(ROOT, freelanceArgs, { home: HOME, cwd: process.cwd() });
     if (res.json) {
       console.log(JSON.stringify(res.data, null, 2));
     } else {
