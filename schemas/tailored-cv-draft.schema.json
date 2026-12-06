@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veycraft.dev/schemas/tailored-cv-draft.schema.json",
+  "title": "Veycraft Tailored CV Draft Contract",
+  "description": "Validated structured contract between the AI tailoring/writing layer and Veycraft's deterministic grounding validator + Native PDF CV Engine (bin/pdf-engine.mjs).",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["headline", "summary", "skills", "experience"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 2 },
+    "language": { "type": "string", "enum": ["en", "ar", "auto"] },
+    "target_company": { "type": "string", "minLength": 1 },
+    "target_role": { "type": "string", "minLength": 1 },
+    "headline": { "type": "string", "minLength": 2, "maxLength": 160 },
+    "summary": { "type": "string", "minLength": 10, "maxLength": 900 },
+    "summary_source": {
+      "type": "string",
+      "enum": [
+        "verified_source_summary",
+        "proposed_grounded_summary",
+        "ai_authored_grounded_summary",
+        "user_corrected_summary"
+      ]
+    },
+    "contact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": ["string", "null"] },
+        "email": { "type": ["string", "null"] },
+        "phone": { "type": ["string", "null"] },
+        "location": { "type": ["string", "null"] }
+      }
+    },
+    "verified_links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["label", "url"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "url": { "type": "string", "pattern": "^https?://" }
+        }
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "skills_grouped": {
+      "type": "object",
+      "properties": {
+        "strongly_evidenced_core": { "type": "array", "items": { "type": "string" } },
+        "relevant_supporting": { "type": "array", "items": { "type": "string" } },
+        "additional_technologies": { "type": "array", "items": { "type": "string" } },
+        "requires_confirmation": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "experience": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "company", "date_range", "bullets"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "company": { "type": "string", "minLength": 1 },
+          "start_date": { "type": ["string", "null"] },
+          "end_date": { "type": ["string", "null"] },
+          "date_range": { "type": "string", "minLength": 1 },
+          "bullets": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "relevance_score": { "type": "number" },
+          "rewritten_bullets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["before", "after"],
+              "properties": {
+                "before": { "type": "string" },
+                "after": { "type": "string" },
+                "reason": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "tech": { "type": "string" },
+          "description": { "type": "string" },
+          "source": { "type": "string" },
+          "code_verified": { "type": "boolean" },
+          "relevance_score": { "type": "number" },
+          "selection_reason": { "type": "string" }
+        }
+      }
+    },
+    "certifications": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "issuer": { "type": "string" },
+              "date": { "type": "string" }
+            }
+          }
+        ]
+      }
+    },
+    "education": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "degree": { "type": "string" },
+          "institution": { "type": "string" },
+          "end_date": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "languages": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "user_confirmed_additions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

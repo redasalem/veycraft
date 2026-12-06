@@ -6,7 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { withChromeTestLock } from './chrome-test-lock.mjs';
 
 const LOCAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI_PATH = [
@@ -36,10 +35,10 @@ const {
 } = await import(pathToFileURL(path.join(BIN_DIR, 'resume-data.mjs')).href);
 
 const {
-  findLocalPdfBrowser,
   generateAndValidateResumePdf,
   validateResumePdf,
-  renderNativeAsciiPdfBuffer,
+  renderNativeResumePdfBuffer,
+  NATIVE_PDF_ENGINE_ID,
 } = await import(pathToFileURL(path.join(BIN_DIR, 'pdf-engine.mjs')).href);
 
 const { startUiServer } = await import(pathToFileURL(path.join(BIN_DIR, 'ui-server.mjs')).href);
@@ -309,7 +308,7 @@ test('2. Keeps inferred/unverified info clearly separated, never upgrades owner_
     assert.equal(prepNative.ok, true);
     assert.equal(prepNative.package.pdf.generated, true);
     assert.equal(prepNative.package.pdf.validated, true);
-    assert.equal(prepNative.package.pdf.engine, 'native_pdf_writer');
+    assert.equal(prepNative.package.pdf.engine, NATIVE_PDF_ENGINE_ID);
     assert.ok(fs.existsSync(path.join(ws, prepNative.package.artifacts.resume_pdf)));
     assert.equal(fs.existsSync(path.join(ws, prepNative.package.folder_rel, 'resume.html')), false);
     assert.equal(prepNative.package.change_report.source_owner_verified, false);
@@ -325,7 +324,7 @@ test('2. Keeps inferred/unverified info clearly separated, never upgrades owner_
       { id: triageId },
       {
         renderPdfImpl: ({ draft, pdfPath }) => {
-          fs.writeFileSync(pdfPath, renderNativeAsciiPdfBuffer(draft));
+          fs.writeFileSync(pdfPath, renderNativeResumePdfBuffer(draft));
         },
       },
     );
@@ -594,75 +593,69 @@ test('6. Multi-page PDF handling, long project descriptions, contact/links valid
   }
 });
 
-test('7. Chrome CDP Page.printToPDF (in-memory Page.setDocumentContent) renders Unicode & Arabic bilingual PDF and extracts text cleanly', async (t) => {
-  const browser = findLocalPdfBrowser();
-  if (!browser) {
-    t.skip('No local Chrome/Edge/Chromium installed in this environment');
-    return;
-  }
-  await withChromeTestLock('cv-tailor-cdp-pdf', async () => {
-    const ws = makeTempWs();
-    try {
-      const draft = {
-        headline: 'Full-Stack Software Engineer',
-        contact: {
-          name: 'Karim Hassan',
-          email: 'karim.hassan@synthetic.example',
-          phone: '+201112223334',
-          location: 'Cairo, Egypt',
+test('7. Native PDF engine renders Unicode & Arabic bilingual PDF offline without Chrome/HTML and extracts logical text cleanly', async () => {
+  const ws = makeTempWs();
+  try {
+    const draft = {
+      headline: 'Full-Stack Software Engineer',
+      contact: {
+        name: 'Karim Hassan',
+        email: 'karim.hassan@synthetic.example',
+        phone: '+201112223334',
+        location: 'Cairo, Egypt',
+      },
+      verified_links: [{ label: 'GitHub', url: 'https://github.com/karim-synthetic' }],
+      summary: 'مهندس برمجيات متكامل لبناء منصات الويب باستخدام React و Next.js و Node.js.',
+      skills: ['React', 'Next.js', 'TypeScript', 'Node.js', 'PostgreSQL'],
+      experience: [
+        {
+          title: 'Full-Stack Engineer',
+          company: 'NileCloud',
+          date_range: '2023-01 - Present',
+          bullets: ['تطوير واجهات مستخدم ثنائية اللغة تدعم RTL وواجهات برمجة التطبيقات REST.'],
         },
-        verified_links: [{ label: 'GitHub', url: 'https://github.com/karim-synthetic' }],
-        summary: 'مهندس برمجيات متكامل لبناء منصات الويب باستخدام React و Next.js و Node.js.',
-        skills: ['React', 'Next.js', 'TypeScript', 'Node.js', 'PostgreSQL'],
-        experience: [
-          {
-            title: 'Full-Stack Engineer',
-            company: 'NileCloud',
-            date_range: '2023-01 - Present',
-            bullets: ['تطوير واجهات مستخدم ثنائية اللغة تدعم RTL وواجهات برمجة التطبيقات REST.'],
-          },
-        ],
-        projects: [{ title: 'ArabiaSaaS', tech: 'Next.js, TypeScript', description: 'منصة إدارة مشاريع باللغتين العربية والإنجليزية.' }],
-        education: [{ degree: 'B.Sc. Information Systems', institution: 'Cairo University', end_date: '2022' }],
-      };
+      ],
+      projects: [{ title: 'ArabiaSaaS', tech: 'Next.js, TypeScript', description: 'منصة إدارة مشاريع باللغتين العربية والإنجليزية.' }],
+      education: [{ degree: 'B.Sc. Information Systems', institution: 'Cairo University', end_date: '2022' }],
+    };
 
-      const pdfPath = path.join(ws, 'logs', 'resumes', 'arabic-cdp', 'resume.pdf');
-      const res = await generateAndValidateResumePdf({
-        draft,
-        pdfPath,
-        boundary: ws,
-        preferEngine: 'chrome',
-        expected: {
-          name: 'Karim Hassan',
-          email: 'karim.hassan@synthetic.example',
-          phone: '+201112223334',
-          experience: draft.experience,
-          projects: draft.projects,
-          links: draft.verified_links,
-        },
-      });
-      assert.equal(res.ok, true, res.error);
-      assert.equal(res.engine, 'chrome_cdp_print_to_pdf');
-      assert.ok(/[\u0600-\u06FF\uFE70-\uFEFF]/.test(res.validation.extracted_text), 'Arabic glyphs must be preserved in extracted PDF text');
-      assert.ok(Array.isArray(res.link_annotations) && res.link_annotations.some(u => u === 'https://github.com/karim-synthetic'));
-      assert.equal(fs.existsSync(path.join(path.dirname(pdfPath), 'resume.html')), false);
-    } finally {
-      fs.rmSync(ws, { recursive: true, force: true });
-    }
-  });
+    const pdfPath = path.join(ws, 'logs', 'resumes', 'arabic-native', 'resume.pdf');
+    const res = await generateAndValidateResumePdf({
+      draft,
+      pdfPath,
+      boundary: ws,
+      expected: {
+        name: 'Karim Hassan',
+        email: 'karim.hassan@synthetic.example',
+        phone: '+201112223334',
+        experience: draft.experience,
+        projects: draft.projects,
+        links: draft.verified_links,
+      },
+    });
+    assert.equal(res.ok, true, res.error);
+    assert.equal(res.engine, NATIVE_PDF_ENGINE_ID);
+    assert.equal(res.embedded_fonts, true);
+    assert.ok(/[\u0600-\u06FF]/.test(res.validation.extracted_text), 'Canonical Arabic Unicode must be preserved in extracted PDF text');
+    assert.ok(res.validation.extracted_text.includes('مهندس برمجيات متكامل'), 'Arabic summary must extract in logical reading order');
+    assert.ok(Array.isArray(res.link_annotations) && res.link_annotations.some(u => u === 'https://github.com/karim-synthetic'));
+    assert.equal(fs.existsSync(path.join(path.dirname(pdfPath), 'resume.html')), false);
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
 });
 
-test('8. Fails closed on unsupported Unicode/Arabic characters when Chrome CDP is unavailable (never produces broken glyphs or HTML fallback)', () => {
+test('8. Application preparation succeeds natively for Arabic/Unicode CVs with zero browser dependency and zero HTML files', () => {
   const ws = makeTempWs();
   try {
     fs.writeFileSync(path.join(ws, 'context', 'cv.md'), '# مهندس برمجيات\nEmail: ar@synthetic.example\nSkills: React, Node.js\n', 'utf8');
     fs.writeFileSync(path.join(ws, 'context', 'resume-data.json'), JSON.stringify({
       schema_version: '1.0',
       headline: 'مهندس برمجيات متكامل',
-      summary: 'تطوير تطبيقات ويب حديثة.',
+      summary: 'تطوير تطبيقات ويب حديثة باستخدام React و Node.js.',
       skills_order: ['React', 'Node.js'],
       skills_with_years: { React: 3, 'Node.js': 3 },
-      experience: [{ title: 'Engineer', company: 'CairoTech', start_date: '2023-01', end_date: 'Present', is_current: true, bullets: ['بناء واجهات RTL'] }],
+      experience: [{ title: 'Engineer', company: 'CairoTech', start_date: '2023-01', end_date: 'Present', is_current: true, bullets: ['بناء واجهات RTL وتطوير خدمات REST APIs.'] }],
       education: [{ degree: 'B.Sc.', institution: 'Cairo University', end_date: '2022' }],
       fact_provenance: { source: 'context/cv.md', owner_verified: true, verified_facts: ['Built RTL interfaces'] },
     }), 'utf8');
@@ -673,15 +666,15 @@ test('8. Fails closed on unsupported Unicode/Arabic characters when Chrome CDP i
     const triageId = up.touched_ids[0];
     setTriageDecision(ws, { id: triageId, decision: 'shortlisted' });
 
-    assert.throws(
-      () => startApplicationPreparation(ws, { id: triageId }, { detectBrowserImpl: () => null }),
-      /resume_generation_failed:.*Unsupported characters/i,
-    );
-
-    const after = inspectTriagePreparationPackage(ws, triageId);
-    assert.equal(after.job.preparation_state, 'resume_generation_failed');
-    assert.equal(fs.existsSync(path.join(ws, after.job.resume_folder, 'resume.pdf')), false);
-    assert.equal(fs.existsSync(path.join(ws, after.job.resume_folder, 'resume.html')), false);
+    const prep = startApplicationPreparation(ws, { id: triageId });
+    assert.equal(prep.package.pdf.generated, true);
+    assert.equal(prep.package.pdf.engine, NATIVE_PDF_ENGINE_ID);
+    const pdfAbs = path.join(ws, prep.package.artifacts.resume_pdf);
+    assert.equal(fs.existsSync(pdfAbs), true);
+    assert.equal(fs.existsSync(path.join(ws, prep.package.folder_rel, 'resume.html')), false);
+    const extracted = extractPdfText(fs.readFileSync(pdfAbs));
+    assert.ok(extracted.text.includes('مهندس برمجيات متكامل'));
+    assert.ok(extracted.text.includes('CairoTech'));
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
@@ -739,7 +732,7 @@ test('9. Missing CV data, PDF generation failure, and PDF validation failure hal
     // 9c. Direct validateResumePdf catches forbidden skill / placeholder / missing contact
     const badPdf = path.join(wsFail, 'logs', 'bad-content.pdf');
     fs.mkdirSync(path.dirname(badPdf), { recursive: true });
-    fs.writeFileSync(badPdf, renderNativeAsciiPdfBuffer({
+    fs.writeFileSync(badPdf, renderNativeResumePdfBuffer({
       headline: 'Test Engineer',
       summary: 'Used Kubernetes and {{MISSING_METRIC}} across systems.',
       skills: ['Node.js', 'Kubernetes'],

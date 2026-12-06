@@ -25,7 +25,6 @@ import {
   prepareApplicationPackage,
 } from './career-intelligence.mjs';
 import {
-  findLocalPdfBrowser,
   generateAndValidateResumePdfSync,
 } from './pdf-engine.mjs';
 import {
@@ -33,6 +32,15 @@ import {
   normalizePdfBindingPath,
   transitionApplicationState,
 } from './application-state.mjs';
+import {
+  TAILORED_CV_DRAFT_SCHEMA_VERSION,
+  analyzeJobDescription,
+  buildCandidateEvidenceDossier,
+  buildTailoringStrategy,
+  evaluateAtsQuality,
+  synthesizeGroundedSummary,
+  validateAndGroundAuthoredDraft,
+} from './cv-intelligence.mjs';
 
 export const PREP_MANIFEST_SCHEMA_VERSION = 1;
 export const PREP_STATES = Object.freeze([
@@ -50,15 +58,6 @@ const ADDRESS_LINE_RE = /\b(?:home\s+address|street\s+address|passport|ssn|natio
 
 function sha256Hex(bufOrStr) {
   return crypto.createHash('sha256').update(bufOrStr).digest('hex');
-}
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 // Sanitize prose so generated artifacts never contain unresolved placeholders, banned AI clichés,
@@ -80,7 +79,11 @@ export function stripPrivatePiiForReport(text) {
   return String(text || '')
     .replace(EMAIL_RE, '[redacted-email]')
     .replace(ADDRESS_LINE_RE, '[redacted-private-info]')
-    .replace(PHONE_RE, (m) => (m.replace(/\D/g, '').length >= 9 ? '[redacted-phone]' : m));
+    .replace(PHONE_RE, (m) => {
+      // Do not redact ISO date ranges such as "2020-03 - 2021-12" as phone numbers
+      if (/^\d{4}-\d{2}\s*[-–—]\s*\d{4}-\d{2}$/.test(m.trim())) return m;
+      return m.replace(/\D/g, '').length >= 9 ? '[redacted-phone]' : m;
+    });
 }
 
 // ---------------- Load Grounded Candidate Source (Strictly Read-Only) ----------------
@@ -213,6 +216,9 @@ export function buildTailoredCvDraft({
   job,
   matchReport,
   userCorrections = null,
+  authoredDraft = null,
+  root = null,
+  home = os.homedir(),
 }) {
   const rd = candidateSource.resume_data;
   const corr = isObj(userCorrections) ? userCorrections : {};
@@ -284,60 +290,20 @@ export function buildTailoredCvDraft({
     });
   }
 
-  // 2. Headline & Summary (strictly grounded in verified headline + matched verified skills)
+  // 1b. Deep Job Description Analysis & Evidence-Grounded Candidate Dossier
+  const jobAnalysis = analyzeJobDescription(job, matchReport);
+  const evidenceDossier = buildCandidateEvidenceDossier(root, candidateSource, { userCorrections: corr, home });
+
+  // 2. Headline & Experience first so Strategy can score projects, skills, and summary with full evidence
   const originalHeadline = sanitizeResumeProse(stripPrivatePiiForReport(rd.headline || 'Software Engineer'));
   const originalSummary = sanitizeResumeProse(stripPrivatePiiForReport(rd.summary || ''));
-  const topMatchedForSummary = prioritizedSkills
-    .filter(s => reqNormSet.has(s.norm) || prefNormSet.has(s.norm))
-    .slice(0, 5)
-    .map(s => s.original);
 
-  let tailoredSummary = originalSummary;
-  let summarySource = 'verified_source_summary';
-  if (typeof corr.summary_override === 'string' && corr.summary_override.trim()) {
-    tailoredSummary = sanitizeResumeProse(stripPrivatePiiForReport(corr.summary_override));
-    summarySource = 'user_corrected_summary';
-    changes.push({
-      id: 'chg_summary_user',
-      section: 'Summary',
-      category: 'proposed_wording',
-      change_type: 'user_edited_summary',
-      what_changed: 'Applied user-supplied summary wording for this application.',
-      why_changed: 'Explicit user correction provided during preparation review.',
-      before: originalSummary || '(none)',
-      after: tailoredSummary,
-      supporting_candidate_facts: ['User-confirmed edit in preparation review'],
-      motivating_job_requirements: [`Target role: ${job.title || 'Target Role'}`],
-    });
-  } else if (topMatchedForSummary.length > 0) {
-    const groundedSummary = originalSummary
-      ? `${originalSummary} Relevant verified stack for this role: ${topMatchedForSummary.join(', ')}.`
-      : `${originalHeadline} with verified hands-on experience in ${topMatchedForSummary.join(', ')}.`;
-    tailoredSummary = sanitizeResumeProse(groundedSummary);
-    summarySource = 'proposed_grounded_summary';
-    changes.push({
-      id: 'chg_summary_focus',
-      section: 'Summary',
-      category: 'proposed_wording',
-      change_type: 'focused_summary',
-      what_changed: 'Highlighted verified skills matching the target role in the opening summary.',
-      why_changed: `Improves clarity for "${job.title || 'target role'}" using only candidate-verified skills (no inferred seniority or fabricated claims added).`,
-      before: originalSummary || '(none)',
-      after: tailoredSummary,
-      supporting_candidate_facts: [
-        `Source headline: ${originalHeadline}`,
-        ...topMatchedForSummary.map(s => `Verified skill: ${s}`),
-      ],
-      motivating_job_requirements: topMatchedForSummary.map(s => `Matched JD skill: ${s}`),
-    });
-  }
-
-  // 3. Work Experience: preserve EXACT employers, titles, dates; reorder bullets by JD relevance only
+  // 3. Work Experience: preserve EXACT employers, titles, dates; reorder bullets by JD relevance
   const roleKeywords = extractRoleKeywords(job);
   const rawExperience = Array.isArray(rd.work_history) && rd.work_history.length > 0
     ? rd.work_history
     : (Array.isArray(rd.experience) ? rd.experience : []);
-  const tailoredExperience = rawExperience.map((role, rIdx) => {
+  let tailoredExperience = rawExperience.map((role, rIdx) => {
     const title = sanitizeResumeProse(stripPrivatePiiForReport(role.title || 'Role'));
     const company = sanitizeResumeProse(stripPrivatePiiForReport(role.employer || role.company || 'Company'));
     const startDate = String(role.start_date || '').trim();
@@ -385,6 +351,160 @@ export function buildTailoredCvDraft({
       relevance_score: reordered.reduce((acc, b) => acc + b.score, 0),
     };
   });
+
+  // 3b. Job-Specific Tailoring Strategy & Intelligent Project Ranking
+  const tailoringStrategy = buildTailoringStrategy({
+    jobAnalysis,
+    evidenceDossier,
+    verifiedSkills: prioritizedSkills,
+    tailoredExperience,
+    matchReport,
+  });
+
+  const rankedProjects = tailoringStrategy.ranked_projects.map(p => ({
+    title: sanitizeResumeProse(stripPrivatePiiForReport(p.title)),
+    tech: sanitizeResumeProse(stripPrivatePiiForReport(p.tech || '')),
+    description: sanitizeResumeProse(stripPrivatePiiForReport(p.description || '')),
+    source: p.source || 'context/resume-data.json',
+    code_verified: Boolean(p.code_verified),
+    relevance_score: p.relevance_score,
+    selection_reason: p.selection_reason,
+  })).filter(p => p.title);
+
+  if (tailoringStrategy.project_order_changed && rankedProjects.length > 1) {
+    const origProjOrder = (evidenceDossier.projects_pool || []).filter(p => p.safe_for_resume !== false).map(p => p.title);
+    changes.push({
+      id: 'chg_projects_ranked',
+      section: 'Selected Projects',
+      category: 'proposed_wording',
+      change_type: 'ranked_projects_for_job',
+      what_changed: `Ranked ${rankedProjects.length} verified project(s) by relevance to "${jobAnalysis.title}", placing "${rankedProjects[0].title}" first.`,
+      why_changed: `Top project ${rankedProjects[0].selection_reason}.`,
+      before: origProjOrder.join(' -> '),
+      after: rankedProjects.map(p => p.title).join(' -> '),
+      supporting_candidate_facts: rankedProjects.map(p => `Verified project: ${p.title} (${p.tech || 'verified'})`),
+      motivating_job_requirements: jobAnalysis.required_skills.map(s => `Required skill: ${s}`),
+    });
+  }
+
+  // 3c. Professional Summary (User Override > Validated AI-Authored > Grounded Natural Synthesis)
+  let tailoredHeadline = originalHeadline;
+  let tailoredSummary = originalSummary;
+  let summarySource = 'verified_source_summary';
+  let finalProjects = rankedProjects;
+  let finalSkills = nextSkillOrder;
+
+  if (authoredDraft !== null && authoredDraft !== undefined) {
+    const grounding = validateAndGroundAuthoredDraft(authoredDraft, {
+      candidateSource,
+      evidenceDossier,
+      jobAnalysis,
+    });
+    if (!grounding.valid) {
+      throw new Error(`anti_hallucination_violation: ${grounding.errors.join('; ')}`);
+    }
+    tailoredHeadline = sanitizeResumeProse(stripPrivatePiiForReport(authoredDraft.headline));
+    tailoredSummary = sanitizeResumeProse(stripPrivatePiiForReport(authoredDraft.summary));
+    summarySource = 'ai_authored_grounded_summary';
+    if (tailoredSummary !== originalSummary) {
+      changes.push({
+        id: 'chg_summary_ai_authored',
+        section: 'Summary',
+        category: 'proposed_wording',
+        change_type: 'ai_authored_grounded_summary',
+        what_changed: 'Wrote an original job-specific professional summary grounded in verified candidate evidence.',
+        why_changed: `Aligns verified identity, strengths, and achievements to "${jobAnalysis.title}" without keyword-list boilerplate.`,
+        before: originalSummary || '(none)',
+        after: tailoredSummary,
+        supporting_candidate_facts: [`Verified source corpus (${evidenceDossier.sources_loaded.join(', ')})`],
+        motivating_job_requirements: jobAnalysis.required_skills.map(s => `Required skill: ${s}`),
+      });
+    }
+    if (Array.isArray(authoredDraft.experience) && authoredDraft.experience.length > 0) {
+      tailoredExperience = authoredDraft.experience.map((r, rIdx) => {
+        const prevRole = tailoredExperience[rIdx];
+        const nextBullets = (Array.isArray(r.bullets) ? r.bullets : []).map(b => sanitizeResumeProse(stripPrivatePiiForReport(b))).filter(Boolean);
+        if (prevRole && JSON.stringify(prevRole.bullets) !== JSON.stringify(nextBullets)) {
+          changes.push({
+            id: `chg_exp_${rIdx + 1}_rewritten`,
+            section: `Experience: ${r.title} at ${r.company}`,
+            category: 'proposed_wording',
+            change_type: 'rewritten_verified_bullets',
+            what_changed: `Rewrote verified experience bullets in "${r.title} at ${r.company}" for clarity and role impact while preserving all underlying facts and metrics.`,
+            why_changed: `Highlights verified engineering contributions relevant to "${jobAnalysis.title}".`,
+            before: prevRole.bullets.join(' | '),
+            after: nextBullets.join(' | '),
+            supporting_candidate_facts: prevRole.bullets.map(b => `Verified source bullet: ${b}`),
+            motivating_job_requirements: jobAnalysis.required_skills.map(s => `Required skill: ${s}`),
+          });
+        }
+        return {
+          title: sanitizeResumeProse(stripPrivatePiiForReport(r.title)),
+          company: sanitizeResumeProse(stripPrivatePiiForReport(r.company)),
+          start_date: r.start_date || prevRole?.start_date || null,
+          end_date: r.end_date || prevRole?.end_date || null,
+          date_range: String(r.date_range || prevRole?.date_range || 'Dates unverified').trim(),
+          bullets: nextBullets,
+          relevance_score: prevRole?.relevance_score ?? 0,
+        };
+      });
+    }
+    if (Array.isArray(authoredDraft.projects) && authoredDraft.projects.length > 0) {
+      finalProjects = authoredDraft.projects.map(p => ({
+        title: sanitizeResumeProse(stripPrivatePiiForReport(p.title)),
+        tech: sanitizeResumeProse(stripPrivatePiiForReport(p.tech || '')),
+        description: sanitizeResumeProse(stripPrivatePiiForReport(p.description || '')),
+        source: p.source || 'ai_authored_grounded',
+        code_verified: Boolean(p.code_verified),
+        relevance_score: Number(p.relevance_score ?? 0),
+        selection_reason: p.selection_reason || 'Selected and framed for target role',
+      })).filter(p => p.title);
+    }
+    if (Array.isArray(authoredDraft.skills) && authoredDraft.skills.length > 0) {
+      finalSkills = authoredDraft.skills.map(s => sanitizeResumeProse(s)).filter(Boolean);
+    }
+  } else if (typeof corr.summary_override === 'string' && corr.summary_override.trim()) {
+    tailoredSummary = sanitizeResumeProse(stripPrivatePiiForReport(corr.summary_override));
+    summarySource = 'user_corrected_summary';
+    changes.push({
+      id: 'chg_summary_user',
+      section: 'Summary',
+      category: 'proposed_wording',
+      change_type: 'user_edited_summary',
+      what_changed: 'Applied user-supplied summary wording for this application.',
+      why_changed: 'Explicit user correction provided during preparation review.',
+      before: originalSummary || '(none)',
+      after: tailoredSummary,
+      supporting_candidate_facts: ['User-confirmed edit in preparation review'],
+      motivating_job_requirements: [`Target role: ${job.title || 'Target Role'}`],
+    });
+  } else {
+    const synthesized = synthesizeGroundedSummary({
+      originalHeadline,
+      originalSummary,
+      strategy: tailoringStrategy,
+      jobAnalysis,
+    });
+    tailoredSummary = sanitizeResumeProse(synthesized.summary);
+    if (synthesized.changed) {
+      summarySource = 'proposed_grounded_summary';
+      changes.push({
+        id: 'chg_summary_focus',
+        section: 'Summary',
+        category: 'proposed_wording',
+        change_type: 'focused_summary',
+        what_changed: 'Aligned opening summary to the target role using verified candidate identity and evidence.',
+        why_changed: synthesized.reason,
+        before: originalSummary || '(none)',
+        after: tailoredSummary,
+        supporting_candidate_facts: [
+          `Source headline: ${originalHeadline}`,
+          ...tailoringStrategy.skills_grouped.strongly_evidenced_core.slice(0, 4).map(s => `Strongly evidenced skill: ${s}`),
+        ],
+        motivating_job_requirements: jobAnalysis.required_skills.map(s => `Required skill: ${s}`),
+      });
+    }
+  }
 
   // 4. Education (preserved verbatim)
   const tailoredEducation = (Array.isArray(rd.education) ? rd.education : []).map((ed) => ({
@@ -501,25 +621,54 @@ export function buildTailoredCvDraft({
     location: String(rawContact.location || rd.location || '').trim() || null,
   };
 
+  const draftMode = authoredDraft ? 'ai_authored_grounded' : 'deterministic_fallback';
+  const draftObj = {
+    schema_version: TAILORED_CV_DRAFT_SCHEMA_VERSION,
+    draft_mode: draftMode,
+    target_company: sanitizeResumeProse(job.company || 'Target Company'),
+    target_role: sanitizeResumeProse(job.title || 'Target Role'),
+    contact: draftContact,
+    headline: tailoredHeadline,
+    summary: tailoredSummary,
+    summary_source: summarySource,
+    skills: finalSkills,
+    skills_grouped: tailoringStrategy.skills_grouped,
+    experience: tailoredExperience,
+    projects: finalProjects,
+    certifications: Array.isArray(rd.certifications) ? rd.certifications.map(c => (
+      typeof c === 'string'
+        ? sanitizeResumeProse(stripPrivatePiiForReport(c))
+        : {
+            name: sanitizeResumeProse(stripPrivatePiiForReport(c?.name || c?.title || '')),
+            issuer: sanitizeResumeProse(stripPrivatePiiForReport(c?.issuer || '')),
+            date: sanitizeResumeProse(stripPrivatePiiForReport(c?.date || '')),
+          }
+    )).filter(c => (typeof c === 'string' ? Boolean(c) : Boolean(c.name))) : [],
+    education: tailoredEducation,
+    languages: Array.isArray(rd.languages) ? rd.languages.map(l => sanitizeResumeProse(stripPrivatePiiForReport(l))).filter(Boolean) : [],
+    verified_links: verifiedLinks,
+    user_confirmed_additions: userConfirmedFacts,
+  };
+
+  const atsQualityPreview = evaluateAtsQuality({
+    draft: draftObj,
+    jobAnalysis,
+    strategy: tailoringStrategy,
+    pdfValidation: null,
+  });
+
   return {
-    draft: {
-      target_company: sanitizeResumeProse(job.company || 'Target Company'),
-      target_role: sanitizeResumeProse(job.title || 'Target Role'),
-      contact: draftContact,
-      headline: originalHeadline,
-      summary: tailoredSummary,
-      summary_source: summarySource,
-      skills: nextSkillOrder,
-      experience: tailoredExperience,
-      projects: Array.isArray(rd.projects) ? rd.projects.map(p => ({
-        title: sanitizeResumeProse(stripPrivatePiiForReport(p.title || p.name || '')),
-        tech: sanitizeResumeProse(stripPrivatePiiForReport(p.tech || (Array.isArray(p.technologies) ? p.technologies.join(', ') : ''))),
-        description: sanitizeResumeProse(stripPrivatePiiForReport(p.description || '')),
-      })).filter(p => p.title) : [],
-      education: tailoredEducation,
-      verified_links: verifiedLinks,
-      user_confirmed_additions: userConfirmedFacts,
+    draft: draftObj,
+    job_analysis: jobAnalysis,
+    tailoring_strategy: tailoringStrategy,
+    evidence_summary: {
+      sources_loaded: evidenceDossier.sources_loaded,
+      owner_verified_count: evidenceDossier.classified_facts.owner_verified.length,
+      user_confirmed_count: evidenceDossier.classified_facts.user_confirmed_additions.length,
+      inferred_count: evidenceDossier.classified_facts.inferred_or_unverified.length,
+      missing_count: evidenceDossier.classified_facts.missing_information.length,
     },
+    ats_quality: atsQualityPreview,
     provenance_categories: {
       verified_facts: [...new Set(verifiedFactsList)],
       inferred_information: [...new Set(inferredInfoList)],
@@ -527,15 +676,29 @@ export function buildTailoredCvDraft({
       missing_information: missingInfoItems,
     },
     change_report: {
+      draft_mode: draftMode,
       target_company: job.company || 'Target Company',
       target_role: job.title || 'Target Role',
+      job_family: jobAnalysis.job_family,
+      seniority: jobAnalysis.seniority,
+      section_emphasis: tailoringStrategy.section_emphasis,
       source_owner_verified: candidateSource.owner_verified,
       draft_owner_verified: false,
       changes_count: changes.length,
       changes,
+      project_ranking: finalProjects.map((p, idx) => ({
+        rank: idx + 1,
+        title: p.title,
+        relevance_score: p.relevance_score,
+        code_verified: p.code_verified,
+        selection_reason: p.selection_reason,
+      })),
+      skills_grouped: tailoringStrategy.skills_grouped,
+      requirements_evidence: tailoringStrategy.requirements_evidence,
       inferred_information: [...new Set(inferredInfoList)],
       unmet_requirements: unmetRequirements,
       missing_information_count: missingInfoItems.length,
+      ats_quality: atsQualityPreview,
       factual_integrity_guarantees: {
         original_cv_modified: false,
         fabricated_skills_added: 0,
@@ -556,7 +719,7 @@ export function buildTailoredCvDraft({
   };
 }
 
-// ---------------- Artifact Renderers (Markdown & Clean Single-Column ATS HTML) ----------------
+// ---------------- Artifact Renderers (Markdown Reports; PDF Rendered Directly via Native Engine) ----------------
 
 export function renderTailoredCvMarkdown(draft) {
   const lines = [
@@ -605,74 +768,20 @@ export function renderTailoredCvMarkdown(draft) {
   return lines.join('\n').trimEnd() + '\n';
 }
 
-export function renderTailoredCvHtml(draft) {
-  const linksHtml = draft.verified_links.length > 0
-    ? `<p class="links">${draft.verified_links.map(l => `<span>${escapeHtml(l.label)}: ${escapeHtml(l.url)}</span>`).join(' | ')}</p>`
-    : '';
-  const summaryHtml = draft.summary
-    ? `<section><h2>Summary</h2><p>${escapeHtml(draft.summary)}</p></section>`
-    : '';
-  const skillsHtml = `<section><h2>Core Skills</h2><p>${escapeHtml(draft.skills.join(', ') || 'None verified')}</p></section>`;
-  const expHtml = draft.experience.length > 0
-    ? `<section><h2>Experience</h2>${draft.experience.map(r => [
-        `<article class="role">`,
-        `<h3>${escapeHtml(r.title)} | ${escapeHtml(r.company)} <span class="dates">(${escapeHtml(r.date_range)})</span></h3>`,
-        r.bullets.length > 0 ? `<ul>${r.bullets.map(b => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : '',
-        `</article>`,
-      ].join('')).join('\n')}</section>`
-    : '';
-  const additionsHtml = draft.user_confirmed_additions?.length > 0
-    ? `<section><h2>Additional User-Confirmed Highlights</h2><ul>${draft.user_confirmed_additions.map(a => `<li>${escapeHtml(a)}</li>`).join('')}</ul></section>`
-    : '';
-  const eduHtml = draft.education.length > 0
-    ? `<section><h2>Education</h2><ul>${draft.education.map(ed => `<li>${escapeHtml([ed.degree, ed.institution, ed.end_date].filter(Boolean).join(', '))}</li>`).join('')}</ul></section>`
-    : '';
-
-  return [
-    '<!doctype html>',
-    '<html lang="en">',
-    '<head>',
-    '  <meta charset="utf-8">',
-    '  <meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\';">',
-    `  <title>${escapeHtml(draft.headline)} - Tailored Resume Draft</title>`,
-    '  <style>',
-    '    @page { size: A4; margin: 14mm; }',
-    '    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #111827; font-size: 10pt; line-height: 1.4; max-width: 760px; margin: 0 auto; padding: 12px; }',
-    '    h1 { font-size: 16pt; margin: 0 0 4pt; color: #0f172a; }',
-    '    h2 { font-size: 10.5pt; margin: 11pt 0 4pt; padding-bottom: 2pt; border-bottom: 1px solid #cbd5e1; text-transform: uppercase; letter-spacing: 0.04em; color: #1e293b; }',
-    '    h3 { font-size: 10pt; margin: 7pt 0 2pt; color: #0f172a; }',
-    '    .dates { font-weight: 400; color: #475569; font-size: 9pt; }',
-    '    .links { font-size: 8.8pt; color: #334155; margin: 0 0 8pt; }',
-    '    p { margin: 3pt 0; }',
-    '    ul { margin: 3pt 0 6pt; padding-left: 16pt; }',
-    '    li { margin: 2pt 0; }',
-    '  </style>',
-    '</head>',
-    '<body>',
-    `  <h1>${escapeHtml(draft.headline)}</h1>`,
-    linksHtml ? `  ${linksHtml}` : '',
-    summaryHtml ? `  ${summaryHtml}` : '',
-    `  ${skillsHtml}`,
-    expHtml ? `  ${expHtml}` : '',
-    additionsHtml ? `  ${additionsHtml}` : '',
-    eduHtml ? `  ${eduHtml}` : '',
-    '</body>',
-    '</html>',
-    '',
-  ].filter(Boolean).join('\n');
-}
-
 function renderChangeReportMarkdown(changeReport, provenanceCategories) {
   const lines = [
     `# CV Change Report: ${sanitizeResumeProse(changeReport.target_company)} - ${sanitizeResumeProse(changeReport.target_role)}`,
     '',
+    `- Draft Mode: ${changeReport.draft_mode || 'deterministic_fallback'} (${changeReport.draft_mode === 'ai_authored_grounded' ? 'AI-authored & deterministically grounded' : 'deterministic CLI fallback - not AI-rewritten'})`,
+    `- Job Family / Seniority: ${changeReport.job_family || 'general_software'} / ${changeReport.seniority || 'unspecified'}`,
+    `- CV Structure Strategy: ${sanitizeResumeProse(changeReport.section_emphasis || 'Experience-forward')}`,
     `- Source Resume Owner Verified: ${changeReport.source_owner_verified ? 'Yes' : 'No (requires confirmation)'}`,
     `- Draft Owner Reviewed: ${changeReport.draft_owner_verified ? 'Yes' : 'Pending User Review'}`,
     `- Original CV Modified: No`,
     `- Fabricated Skills Added: 0`,
     `- Submission Authorized: No (explicit per-application human approval is always required)`,
     '',
-    '## 1. Proposed Wording & Organization Changes',
+    '## 1. Proposed Wording, Structure & Before/After Changes',
   ];
   if (changeReport.changes.length === 0) {
     lines.push('- No structural reordering was required; verified source resume content already matched JD priority.');
@@ -681,19 +790,49 @@ function renderChangeReportMarkdown(changeReport, provenanceCategories) {
       lines.push(`### ${c.section} (${c.change_type})`);
       lines.push(`- What changed: ${sanitizeResumeProse(c.what_changed)}`);
       lines.push(`- Why changed: ${sanitizeResumeProse(c.why_changed)}`);
+      if (c.before !== undefined) lines.push(`- Before: ${sanitizeResumeProse(c.before)}`);
+      if (c.after !== undefined) lines.push(`- After: ${sanitizeResumeProse(c.after)}`);
       lines.push(`- Supporting candidate facts: ${c.supporting_candidate_facts.map(sanitizeResumeProse).join('; ') || 'none'}`);
       lines.push(`- Motivating job requirements: ${c.motivating_job_requirements.map(sanitizeResumeProse).join('; ') || 'none'}`);
       lines.push('');
     }
   }
 
-  lines.push('## 2. Verified Candidate Facts Used');
+  if (Array.isArray(changeReport.project_ranking) && changeReport.project_ranking.length > 0) {
+    lines.push('## 2. Project Selection & Ranking');
+    for (const pr of changeReport.project_ranking) {
+      lines.push(`- #${pr.rank} **${sanitizeResumeProse(pr.title)}** (score: ${pr.relevance_score}, ${pr.code_verified ? 'code-verified' : 'unverified/README'}) - ${sanitizeResumeProse(pr.selection_reason)}`);
+    }
+    lines.push('');
+  }
+
+  if (changeReport.skills_grouped) {
+    const sg = changeReport.skills_grouped;
+    lines.push('## 3. Skills Organization');
+    lines.push(`- Strongly Evidenced Core: ${(sg.strongly_evidenced_core || []).join(', ') || 'None'}`);
+    lines.push(`- Relevant Supporting: ${(sg.relevant_supporting || []).join(', ') || 'None'}`);
+    lines.push(`- Additional Technologies: ${(sg.additional_technologies || []).join(', ') || 'None'}`);
+    lines.push(`- Requires Confirmation (omitted from CV): ${(sg.requires_confirmation || []).join(', ') || 'None'}`);
+    lines.push('');
+  }
+
+  if (changeReport.requirements_evidence) {
+    const re = changeReport.requirements_evidence;
+    lines.push('## 4. Requirements Evidence Breakdown');
+    lines.push(`- Strongly Evidenced Required Skills: ${(re.strongly_evidenced || []).join(', ') || 'None'}`);
+    lines.push(`- Partially Evidenced Required Skills: ${(re.partially_evidenced || []).join(', ') || 'None'}`);
+    lines.push(`- Unmet Required Skills (omitted): ${(re.unmet_required || []).join(', ') || 'None'}`);
+    lines.push(`- Unmet Preferred Skills (omitted): ${(re.unmet_preferred || []).join(', ') || 'None'}`);
+    lines.push('');
+  }
+
+  lines.push('## 5. Verified Candidate Facts Used');
   for (const f of provenanceCategories.verified_facts) {
     lines.push(`- ${sanitizeResumeProse(f)}`);
   }
   lines.push('');
 
-  lines.push('## 3. Inferred Information (Not Upgraded to Verified)');
+  lines.push('## 6. Inferred Information (Not Upgraded to Verified)');
   if (provenanceCategories.inferred_information.length === 0) {
     lines.push('- None');
   } else {
@@ -703,7 +842,7 @@ function renderChangeReportMarkdown(changeReport, provenanceCategories) {
   }
   lines.push('');
 
-  lines.push('## 4. Unmet Job Requirements (Not Claimed in Tailored CV)');
+  lines.push('## 7. Unmet Job Requirements (Not Claimed in Tailored CV)');
   const unmet = changeReport.unmet_requirements;
   lines.push(`- Missing required skills: ${unmet.required_skills.join(', ') || 'None'}`);
   lines.push(`- Missing preferred skills: ${unmet.preferred_skills.join(', ') || 'None'}`);
@@ -711,6 +850,18 @@ function renderChangeReportMarkdown(changeReport, provenanceCategories) {
     lines.push(`- Mandatory failures: ${unmet.mandatory_failures.map(sanitizeResumeProse).join('; ')}`);
   }
   lines.push('');
+
+  if (changeReport.ats_quality?.dimensions) {
+    const d = changeReport.ats_quality.dimensions;
+    lines.push('## 8. 5-Dimension ATS Quality Assessment');
+    lines.push(`- 1. Job Keyword Coverage: required ${d.job_keyword_coverage.required_matched}/${d.job_keyword_coverage.required_total} (${d.job_keyword_coverage.required_pct}%), preferred ${d.job_keyword_coverage.preferred_matched}/${d.job_keyword_coverage.preferred_total} (${d.job_keyword_coverage.preferred_pct}%) | Formula: ${d.job_keyword_coverage.formula}`);
+    lines.push(`- 2. Evidence Coverage: ${d.evidence_coverage.strongly_evidenced_required} strong, ${d.evidence_coverage.partially_evidenced_required} partial, ${d.evidence_coverage.unmet_required} unmet (${d.evidence_coverage.evidence_weighted_pct}%) | Formula: ${d.evidence_coverage.formula}`);
+    lines.push(`- 3. Readability & Structure: ${d.resume_readability_and_structure.passed ? 'PASS' : 'NEEDS REVIEW'} (single-column, boilerplate-free summary=${d.resume_readability_and_structure.boilerplate_free_summary})`);
+    lines.push(`- 4. PDF Extraction & Reading Order: ${d.pdf_extraction_and_reading_order.checked ? (d.pdf_extraction_and_reading_order.passed ? 'PASS' : 'FAIL') : 'Validated on PDF build'}`);
+    lines.push(`- 5. Factual Integrity: ${d.factual_integrity.passed ? 'PASS' : 'FAIL'} (original CV untouched, 0 fabricated skills, submission_authorized=false)`);
+    lines.push('- Note: Keyword coverage alone NEVER guarantees ATS compatibility.');
+    lines.push('');
+  }
 
   return lines.join('\n').trimEnd() + '\n';
 }
@@ -797,11 +948,10 @@ export function generateApplicationPreparationPackage(root, {
   triageId = null,
   folderRel = null,
   userCorrections = null,
+  authoredDraft = null,
   markReviewed = false,
-  preferPdfEngine = 'auto',
   nowIso = new Date().toISOString(),
   home = os.homedir(),
-  detectBrowserImpl = findLocalPdfBrowser,
   renderPdfImpl = null,
   _failAfterArtifact = null, // test hook to simulate mid-preparation interruption
 } = {}) {
@@ -928,6 +1078,9 @@ export function generateApplicationPreparationPackage(root, {
       job,
       matchReport,
       userCorrections: mergedCorrections,
+      authoredDraft,
+      root: resolvedRoot,
+      home,
     });
 
     const resumePreviewText = renderTailoredCvMarkdown(tailored.draft);
@@ -996,8 +1149,6 @@ export function generateApplicationPreparationPackage(root, {
       boundary: resolvedRoot,
       home,
       expected: buildPdfValidationExpectations(tailored, candidateSource),
-      preferEngine: preferPdfEngine,
-      detectBrowserImpl,
       renderPdfImpl,
     });
 
@@ -1048,6 +1199,7 @@ export function generateApplicationPreparationPackage(root, {
       cv_review_status: isUserReviewed ? 'reviewed_by_user' : 'pending_user_review',
       // Never silently mark generated draft as owner_verified; only explicit user review marks draft reviewed,
       // and even then source_owner_verified stays faithful to original resume-data.json.
+      draft_mode: tailored.draft.draft_mode,
       draft_owner_verified: isUserReviewed,
       reviewed_at: isUserReviewed ? nowIso : (prevManifest?.reviewed_at || null),
       user_corrections_count:
@@ -1114,11 +1266,23 @@ export function generateApplicationPreparationPackage(root, {
       },
     }, { home, nowIso });
 
+    const finalAtsQuality = evaluateAtsQuality({
+      draft: tailored.draft,
+      jobAnalysis: tailored.job_analysis,
+      strategy: tailored.tailoring_strategy,
+      pdfValidation: pdfOutcome.validation,
+    });
+    tailored.change_report.ats_quality = finalAtsQuality;
+
     return {
       ok: true,
+      draft_mode: tailored.draft.draft_mode,
       folder_rel: targetFolderRel,
       manifest: finalManifest,
       draft: tailored.draft,
+      job_analysis: tailored.job_analysis,
+      tailoring_strategy: tailored.tailoring_strategy,
+      ats_quality: finalAtsQuality,
       resume_preview_text: resumePreviewText,
       extracted_pdf_text: pdfOutcome.validation?.extracted_text || '',
       provenance_categories: tailored.provenance_categories,
@@ -1228,10 +1392,8 @@ export function applyUserReviewAndCorrections(root, {
   corrections = {},
   markReviewed = false,
   syncCareerPrepare = false,
-  preferPdfEngine = 'auto',
   nowIso = new Date().toISOString(),
   home = os.homedir(),
-  detectBrowserImpl = findLocalPdfBrowser,
   renderPdfImpl = null,
 } = {}) {
   const pkg = generateApplicationPreparationPackage(root, {
@@ -1242,10 +1404,8 @@ export function applyUserReviewAndCorrections(root, {
     folderRel,
     userCorrections: corrections,
     markReviewed,
-    preferPdfEngine,
     nowIso,
     home,
-    detectBrowserImpl,
     renderPdfImpl,
   });
 
