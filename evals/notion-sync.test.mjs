@@ -19,7 +19,7 @@ const BIN_DIR = path.dirname(CLI);
 const REPO_ROOT = path.resolve(BIN_DIR, '..');
 
 const {
-  renderNativeAsciiPdfBuffer,
+  renderNativeResumePdfBuffer,
 } = await import(pathToFileURL(path.join(BIN_DIR, 'pdf-engine.mjs')).href);
 
 const {
@@ -3451,7 +3451,7 @@ test('26. Stage 7 (T13): T12-generated applications + daily_runs Notion sync com
 
     const prepDir = path.join(work, 'logs', 'resumes', 'aurora-cloud-staff-engineer-gh-t13-sync-1');
     fs.mkdirSync(prepDir, { recursive: true });
-    fs.writeFileSync(path.join(prepDir, 'resume.pdf'), renderNativeAsciiPdfBuffer({
+    fs.writeFileSync(path.join(prepDir, 'resume.pdf'), renderNativeResumePdfBuffer({
       headline: 'Synthetic Owner',
       summary: 'Built TypeScript services.',
       skills: ['TypeScript', 'Node.js'],

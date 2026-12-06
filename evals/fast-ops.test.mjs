@@ -29,7 +29,6 @@ const {
   DEFAULT_AUTOPILOT_CONFIG,
   normalizeAutopilotConfig,
   decideCvStrategy,
-  renderBaselineCvHtml,
   ensureBaselineCvPdf,
 } = await import(pathToFileURL(path.join(BIN_DIR, 'fast-ops.mjs')).href);
 const {
@@ -773,24 +772,20 @@ test('10. Autopilot auto_submit is permanently disabled (removed), brief rejects
 });
 
 const {
-  renderNativeAsciiPdfBuffer,
+  renderNativeResumePdfBuffer,
 } = await import(pathToFileURL(path.join(BIN_DIR, 'pdf-engine.mjs')).href);
 
-test('11. ensureBaselineCvPdf generates, caches by cv.md SHA-256, and invalidates on cv.md edit without persisting HTML', () => {
+test('11. ensureBaselineCvPdf generates native PDF, caches by cv.md SHA-256, and invalidates on cv.md edit without persisting HTML', () => {
   const ws = makeTempWs();
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'veycraft-baseline-home-'));
   try {
     writeSampleContext(ws);
 
-    const html = renderBaselineCvHtml(fs.readFileSync(path.join(ws, 'context', 'cv.md'), 'utf8'));
-    assert.match(html, /Content-Security-Policy/);
-    assert.match(html, /Full-Stack Engineer/);
-
     let renderCount = 0;
     const fakePdfRenderer = ({ draft, pdfPath }) => {
       renderCount++;
       fs.mkdirSync(path.dirname(pdfPath), { recursive: true });
-      fs.writeFileSync(pdfPath, renderNativeAsciiPdfBuffer(draft));
+      fs.writeFileSync(pdfPath, renderNativeResumePdfBuffer(draft));
     };
 
     const first = ensureBaselineCvPdf(ws, { home: fakeHome, renderPdfImpl: fakePdfRenderer });

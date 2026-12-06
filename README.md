@@ -51,7 +51,7 @@ Veycraft separates safe local preparation from final submission across one deter
 ## Key Capabilities
 
 ### PDF Resume Generation & Validation
-- **Strict PDF-only artifacts (`bin/pdf-engine.mjs`, `bin/cv-tailor.mjs`):** Renders tailored resumes and cached baseline CVs as validated PDFs via Chrome CDP `Page.printToPDF` (in-memory `Page.setDocumentContent`, full Unicode and Arabic RTL support) with a pure-JS WinAnsi fallback that fails closed rather than emitting broken glyphs when Chrome is unavailable.
+- **Genuine native PDF CV engine (`bin/pdf-engine.mjs`, `bin/pdf-ttf.mjs`, `bin/pdf-bidi.mjs`, `bin/cv-tailor.mjs`):** Renders tailored resumes and cached baseline CVs **directly from structured candidate data via native vector PDF drawing operations** (zero HTML or browser intermediary) with bundled OFL-1.1 fonts (`IBM Plex Sans Arabic` Regular & Bold embedded as `CIDFontType2` + `/ToUnicode` CMap), UAX #9 Bidirectional layout, Arabic contextual shaping (including Lam-Alef ligatures), clickable `/URI` link annotations, logical reading-order verification, and anti-clipping/anti-overlap checks.
 - **Structural & truth checks:** Validates `%PDF-`/`%%EOF`, page dimensions, extracted text, link annotations, SHA-256 hashes, zero placeholders, and zero fabricated skills/metrics; never modifies original CVs and excludes pre-existing manual `resume.html`/`resume.md` files from uploads.
 
 ### Chrome / CDP Session Management
@@ -90,7 +90,7 @@ Veycraft separates safe local preparation from final submission across one deter
 
 ### Prerequisites
 - **Node.js `>= 22.0.0`** (Windows, macOS, Linux; built-in WebSocket; `0` npm dependencies).
-- **Optional:** Local Chrome, Chromium, or Edge (for Chrome CDP PDF rendering and `127.0.0.1` browser assistance). Playwright MCP and Notion MCP are optional.
+- **Optional:** Local Chrome, Chromium, or Edge (only for `127.0.0.1` browser form-fill assistance; native PDF CV generation works 100% offline with zero browser dependency). Playwright MCP and Notion MCP are optional.
 
 ### 1. Install and Initialize
 

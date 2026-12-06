@@ -409,7 +409,7 @@ test('6. Tool-Availability Scenarios & Manual Fallback: all 5 scenarios succeed 
 
   // Verify web-chat & missing-capability fallback playbook exists and preserves honest limitations
   const fallbackMd = fs.readFileSync(path.join(REPO_ROOT, 'skills', 'fallback-no-mcp.md'), 'utf8');
-  assert.match(fallbackMd, /Print -> Save as PDF/i);
+  assert.match(fallbackMd, /bin\/pdf-engine\.mjs|native vector `\.pdf`/i);
   assert.match(fallbackMd, /never fake `?\.docx`?/i);
   assert.match(fallbackMd, /requires_mcp:\s*\n\s*- none/);
 });
