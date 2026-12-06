@@ -193,7 +193,7 @@ const startsBlock = l =>
 
 function htmlBlockEnd(l) {
   if (/^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)/i.test(l)) return /<\/(?:script|pre|style|textarea)>/i;
-  if (/^ {0,3}<!--/.test(l)) return /-->/;
+  if (/^ {0,3}<!--/.test(l)) return /--!?>/;
   if (/^ {0,3}<\?/.test(l)) return /\?>/;
   if (/^ {0,3}<!\[CDATA\[/.test(l)) return /\]\]>/;
   if (/^ {0,3}<![A-Za-z]/.test(l)) return />/;
@@ -267,9 +267,20 @@ export function findTableIssues(lines, mask = codeMask(lines)) {
   return out;
 }
 
+function stripInlineTags(text) {
+  let s = String(text);
+  for (;;) {
+    const open = s.indexOf('<');
+    if (open < 0) break;
+    const close = s.indexOf('>', open + 1);
+    if (close < 0) break;
+    s = s.slice(0, open) + s.slice(close + 1);
+  }
+  return s;
+}
+
 const slugBase = text =>
-  text
-    .replace(/<[^>]+>/g, '')
+  stripInlineTags(text)
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[`*]/g, '')
     .trim()
