@@ -6,7 +6,7 @@
 
 [![npm version](https://img.shields.io/npm/v/veycraft?color=cb3837&logo=npm)](https://www.npmjs.com/package/veycraft)
 [![CI](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml/badge.svg?branch=main)](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml)
-[![Release v3.3.0](https://img.shields.io/badge/release-v3.3.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.3.0)
+[![Release v3.4.0](https://img.shields.io/badge/release-v3.4.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.4.0)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](package.json)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -54,8 +54,9 @@ Veycraft separates safe local preparation from final submission across one deter
 - **Genuine native PDF CV engine (`bin/pdf-engine.mjs`, `bin/pdf-ttf.mjs`, `bin/pdf-bidi.mjs`, `bin/cv-tailor.mjs`):** Renders tailored resumes and cached baseline CVs **directly from structured candidate data via native vector PDF drawing operations** (zero HTML or browser intermediary) with bundled OFL-1.1 fonts (`IBM Plex Sans Arabic` Regular & Bold embedded as `CIDFontType2` + `/ToUnicode` CMap), UAX #9 Bidirectional layout, Arabic contextual shaping (including Lam-Alef ligatures), clickable `/URI` link annotations, logical reading-order verification, and anti-clipping/anti-overlap checks.
 - **Structural & truth checks:** Validates `%PDF-`/`%%EOF`, page dimensions, extracted text, link annotations, SHA-256 hashes, zero placeholders, and zero fabricated skills/metrics; never modifies original CVs and excludes pre-existing manual `resume.html`/`resume.md` files from uploads.
 
-### Chrome / CDP Session Management
+### Chrome / CDP Session Management & Universal Agent Runtime (`veycraft runtime`)
 - **Zero-dependency loopback CDP (`bin/cdp-ops.mjs`):** Connects exclusively to `127.0.0.1` using Node.js built-in WebSocket and a canonical isolated browser profile (`workspace/.chrome-profile/`).
+- **Universal Agent & Browser Capability System (`bin/runtime-capabilities.mjs`, `schemas/runtime-capabilities.schema.json`, `veycraft runtime`):** Separates explicit Host capabilities (`declared_unverified`; omitted fields remain `unknown`), locally probed Machine capabilities (OS, shell, interactive TTY vs background shell, Chrome binary), and observed Browser Session state (`cdp_connected`, `os_window_detected`, `window_foreground`, `user_confirmed_visible`, `remote_cloud`). Emits OS- and install-mode-aware Arabic/English step-by-step guidance (`local_repo`, `global_cli`, `npx`), supports optional preferences in `config/runtime.json`, and enforces interactive TTY-only visibility confirmation (`veycraft runtime confirm-visible --port 9223`) strictly separate from Submit approval (`can_submit: false` in Runtime; final Submit always requires `approve-submit` or manual click).
 - **Target locking & blocker handling:** Locks operations onto the canonical `targetId`, preserves active tabs across redirects, performs bounded WebSocket reconnection without silently switching tabs, validates redirect hops against SSRF (`Fetch` interception), and halts cleanly on CAPTCHA, MFA, login walls, or cross-origin iframes.
 
 ### Upload & Attachment Verification
@@ -245,13 +246,13 @@ npm run test:unit
 npm run prepublishOnly
 ```
 
-Verified `v3.3.0` test & package results:
+Verified `v3.4.0` test & package results:
 - **Deterministic skill eval harness:** `20/20` baseline assertions and `20/20` live fixture assertions passing.
-- **Unit & real-Chrome integration tests (`npm run test:unit`):** `277/277` passing.
-- **Synthetic journey & full integration matrix (`eval --journeys`):** `293/293` passing.
-- **Repository engineering integrity gate (`node scripts/verify-repo-integrity.mjs`):** `356` files scanned, `0` findings.
+- **Unit & real-Chrome integration tests (`npm run test:unit`):** `302/302` passing.
+- **Synthetic journey & full integration matrix (`eval --journeys`):** `318/318` passing.
+- **Repository engineering integrity gate (`node scripts/verify-repo-integrity.mjs`):** `359` files scanned, `0` findings.
 - **Cross-platform CI (`validate-repo.yml`):** `validate` + `cli-smoke` passing on `ubuntu-latest`, `macos-latest`, and `windows-latest` (including isolated `init`, `doctor`, `eval`, and `mcp` checks).
-- **Package hygiene (`npm run pack:check`):** `304` files, `0` runtime dependencies, `0` dev dependencies, `0` private files included.
+- **Package hygiene (`npm run pack:check`):** `307` files, `0` runtime dependencies, `0` dev dependencies, `0` private files included.
 
 ---
 
@@ -296,7 +297,7 @@ Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md), [`ACCEPT
 
 ## Documentation and Links
 
-- **Package & Releases:** [npm (`veycraft@3.3.0`)](https://www.npmjs.com/package/veycraft) · [Release `v3.3.0`](https://github.com/redasalem/veycraft/releases/tag/v3.3.0) · [All Releases](https://github.com/redasalem/veycraft/releases) · [Changelog](CHANGELOG.md)
+- **Package & Releases:** [npm (`veycraft@3.4.0`)](https://www.npmjs.com/package/veycraft) · [Release `v3.4.0`](https://github.com/redasalem/veycraft/releases/tag/v3.4.0) · [All Releases](https://github.com/redasalem/veycraft/releases) · [Changelog](CHANGELOG.md)
 - **Guides:** [`AGENTS.md`](AGENTS.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/FREELANCE_MISSION_CONTROL.md`](docs/FREELANCE_MISSION_CONTROL.md) · [`docs/execution-safety.md`](docs/execution-safety.md) · [`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md) · [`docs/chat-commands.md`](docs/chat-commands.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/AGENT_QUEUE_PLAYBOOK.md`](docs/AGENT_QUEUE_PLAYBOOK.md) · [`mcp/README.md`](mcp/README.md) · [`PLATFORMS.md`](PLATFORMS.md)
 - **Support & Issues:** [GitHub Issues](https://github.com/redasalem/veycraft/issues) · [Interactive Demo](https://redasalem.github.io/veycraft/) · [`HIRED.md`](HIRED.md)
 

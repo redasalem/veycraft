@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-07 — Universal Agent & Browser Capability System, Honest Visibility & Guided UX
+
+### Added & Changed
+- **Universal Agent & Browser Capability Contract (`bin/runtime-capabilities.mjs`, `schemas/runtime-capabilities.schema.json`):**
+  - Strictly separates **Host Capabilities** (explicit `--host-json` tagged `declared_unverified`; omitted fields remain `unknown` and are never inferred from model names), **Machine Capabilities** (locally probed OS, shell, interactive TTY vs background shell, local Chrome/Edge binary, and isolated profile status), and **Browser Session State** (`cdp_connected`, `os_window_detected`, `window_foreground`, `user_confirmed_visible`, `remote_cloud`, `window_visibility`).
+  - Added independent optional runtime preferences (`config/runtime.json`) that never mutate `config/guardrails.yaml` or invent capabilities.
+  - Added bilingual (`en` / `ar`) Adaptive User Guidance Engine across Cases A–F (Windows Background Shell, Interactive Terminal, macOS/Linux Desktop Terminal, Remote/Cloud Browser, CLI-only without Browser Tool, No Terminal/No Browser Manual, and Unknown Host) with install-mode-aware commands (`local_repo`, `global_cli`, `npx`) and explicit 3-way permissions (`can_continue_automation`, `can_enter_user_review`, `can_submit: false`).
+- **Unified Runtime CLI & Interactive Visibility Confirmation (`veycraft runtime`, `veycraft runtime confirm-visible`):**
+  - Added read-only `veycraft runtime [--port 9223] [--stage ...] [--lang en|ar] [--host-json <json>] [--json]` probing `127.0.0.1:<port>` without launching Chrome.
+  - Disabled spoofable `--user-confirmed-visible` CLI flags (`spoofable_flag_removed`) and added interactive TTY-only `veycraft runtime confirm-visible --port <port>` writing a short-lived, session-bound receipt (`.veycraft-visibility-receipt.json` inside `workspace/.chrome-profile`, `0o600`, symlink-refused) bound to `port`, `browser_session_id`, `target_id`, and TTL — strictly separate from Submit Approval Tokens.
+- **Honest Browser Visibility & Additive Diagnostics (`bin/cdp-ops.mjs`, `bin/cli.mjs`, `bin/mcp-server.mjs`):**
+  - Replaced hardcoded `window_surfaced: true` in `cdp open`/`cdp login` with honest evidence (`cdp_surface_api_ok` separated; conservative `window_surfaced` is always `false` in background shells).
+  - Additively enriched `veycraft cdp status --json`, `veycraft doctor --json`, and MCP `veycraft_doctor` / `veycraft_career_next` with read-only `runtime_capabilities` while preserving the exact 8-tool / 3-resource MCP contract.
+- **Unified Agent & Skill Integration (`AGENTS.md`, `skills/00-daily-run.md`, `skills/02-discover-and-triage.md`, `skills/04-fill-and-apply.md`, `skills/19-on-demand-mcp-routing.md`, `skills/fallback-no-mcp.md`):**
+  - Standardized Guided Startup, honest visibility separation, Local vs Remote pre-review handoff, and visibility-vs-submit permission separation across all browser/application workflows, backed by 25 new unit & integration tests (`evals/runtime-capabilities.test.mjs`).
+
+### Operational Boundaries & Trust Limits
+- **Interactive TTY Boundary:** `veycraft runtime confirm-visible` prevents accidental claims and spoofing via CLI flags, `--host-json`, or background shells, but is not cryptographic proof of human identity against a full-control local process on the same OS user account. Final submission remains unconditionally protected by per-application `approve-submit` + `form_state_sha256` drift invalidation (`SEC-P0-03`) or manual click in Chrome (`dry_run: true` default).
+- **Live Verification Scope:** Live host compatibility smoke tests were executed on Windows x64 + Antigravity; macOS, Linux, Remote Cloud, and external IDE host combinations are verified via deterministic dependency-injected unit tests.
+
 ## [3.3.0] - 2026-12-06 — Native PDF CV Engine, Intelligent CV Tailoring & Offline Gmail Career Intelligence Foundation
 
 ### Added & Changed

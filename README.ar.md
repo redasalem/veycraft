@@ -8,7 +8,7 @@
 
 [![npm version](https://img.shields.io/npm/v/veycraft?color=cb3837&logo=npm)](https://www.npmjs.com/package/veycraft)
 [![CI](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml/badge.svg?branch=main)](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml)
-[![Release v3.3.0](https://img.shields.io/badge/release-v3.3.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.3.0)
+[![Release v3.4.0](https://img.shields.io/badge/release-v3.4.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.4.0)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](package.json)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -60,8 +60,9 @@ npm install -g veycraft && veycraft init
 - **محرك PDF أصيل بدون HTML أو متصفح (`bin/pdf-engine.mjs`, `bin/pdf-ttf.mjs`, `bin/pdf-bidi.mjs`, `bin/cv-tailor.mjs`):** يولّد السير الذاتية المخصصة والنسخة الأساسية مباشرةً من البيانات المهيكلة عبر عمليات رسم PDF متجهة مع تضمين خطوط مرخّصة بـ OFL-1.1 (`IBM Plex Sans Arabic` العادي والعريض مع جدول `/ToUnicode` لاستخراج النص)، وخوارزمية الاتجاه الثنائي UAX #9، وتشكيل وربط الحروف العربية (بما فيها لا المربوطة)، وروابط قابلة للنقر، والتحقق من ترتيب القراءة المنطقي ومنع القص والتداخل.
 - **فحص البنية والمصداقية:** يتحقق من ترويسة `%PDF-`/`%%EOF`، وأبعاد الصفحات، واستخراج النص، والروابط، وبصمة SHA-256، وخلو الملف من العناصر النائبة أو المهارات المختلقة؛ ولا يعدّل السيرة الأصلية ولا يرفع ملفات `resume.html`/`resume.md` اليدوية.
 
-### إدارة جلسات Chrome و CDP
+### إدارة جلسات Chrome و CDP ونظام Runtime الموحّد (`veycraft runtime`)
 - **محرك CDP محلي بصفر تبعيات (`bin/cdp-ops.mjs`):** يتصل حصريًا بالعنوان المحلي `127.0.0.1` عبر WebSocket المدمج في Node.js وملف تعريف معزول في `workspace/.chrome-profile/`.
+- **نظام القدرات الموحّد والتوجيه التكيّفي (`bin/runtime-capabilities.mjs`, `schemas/runtime-capabilities.schema.json`, `veycraft runtime`):** يفصل بين قدرات الـ AI Host المعلنة (`declared_unverified`؛ وتظل غير المحددة `unknown`)، وقدرات الجهاز المفحوصة محليًا (النظام، الطرفية التفاعلية مقابل Background Shell، وتوفر Chrome)، وحالة جلسة المتصفح (`cdp_connected`، `os_window_detected`، `window_foreground`، `user_confirmed_visible`، `remote_cloud`). يقدّم إرشادات عملية بالعربية والإنجليزية حسب النظام وطريقة التثبيت (`local_repo` / `global_cli` / `npx`) مع دعم تفضيلات اختيارية في `config/runtime.json`، وتأكيد رؤية تفاعلي عبر TTY فقط (`veycraft runtime confirm-visible --port 9223`) منفصل تمامًا عن موافقة الإرسال (`can_submit: false` في Runtime؛ ويظل الإرسال محصورًا بـ `approve-submit` أو النقر اليدوي).
 - **تثبيت التبويب والتعامل مع العوائق:** يربط الأوامر بمعرّف `targetId` القياسي، ويحافظ على التبويب النشط عبر التحويلات، ويعيد الاتصال بشكل محدود دون تبديل التبويبات خفية، ويفحص التحويلات ضد SSRF عبر اعتراض `Fetch`، ويتوقف بأمان أمام CAPTCHA وMFA وبوابات الدخول والإطارات الخارجية.
 
 ### رفع الملفات والتحقق من الإرفاق
@@ -279,13 +280,13 @@ npm run prepublishOnly
 
 </div>
 
-نتائج التحقق الفعلية للإصدار `v3.3.0`:
+نتائج التحقق الفعلية للإصدار `v3.4.0`:
 - **حزمة التقييم الحتمية:** نجاح `20/20` في الاختبار المرجعي و`20/20` في اختبار المخرجات الحية.
-- **اختبارات الوحدات والتكامل مع Chrome (`npm run test:unit`):** نجاح `277/277` اختبارًا.
-- **مصفوفة رحلات العمل والتكامل الكاملة (`eval --journeys`):** نجاح `293/293` اختبارًا.
-- **بوابة سلامة المستودع (`node scripts/verify-repo-integrity.mjs`):** فحص `356` ملفًا دون أي ملاحظات (`0` findings).
+- **اختبارات الوحدات والتكامل مع Chrome (`npm run test:unit`):** نجاح `302/302` اختبارًا.
+- **مصفوفة رحلات العمل والتكامل الكاملة (`eval --journeys`):** نجاح `318/318` اختبارًا.
+- **بوابة سلامة المستودع (`node scripts/verify-repo-integrity.mjs`):** فحص `359` ملفًا دون أي ملاحظات (`0` findings).
 - **فحوصات CI عبر الأنظمة (`validate-repo.yml`):** نجاح `validate` و`cli-smoke` على `ubuntu-latest` و`macos-latest` و`windows-latest` (بما في ذلك اختبارات `init` و`doctor` و`eval` و`mcp` في مجلدات معزولة).
-- **سلامة الحزمة (`npm run pack:check`):** `304` ملفات، `0` تبعيات تشغيل، `0` تبعيات تطوير، و`0` ملفات خاصة.
+- **سلامة الحزمة (`npm run pack:check`):** `307` ملفات، `0` تبعيات تشغيل، `0` تبعيات تطوير، و`0` ملفات خاصة.
 
 ---
 
@@ -334,7 +335,7 @@ veycraft/
 
 ## الوثائق والروابط
 
-- **الحزمة والإصدارات:** [npm (`veycraft@3.3.0`)](https://www.npmjs.com/package/veycraft) · [الإصدار `v3.3.0`](https://github.com/redasalem/veycraft/releases/tag/v3.3.0) · [جميع الإصدارات](https://github.com/redasalem/veycraft/releases) · [سجل التغييرات](CHANGELOG.md)
+- **الحزمة والإصدارات:** [npm (`veycraft@3.4.0`)](https://www.npmjs.com/package/veycraft) · [الإصدار `v3.4.0`](https://github.com/redasalem/veycraft/releases/tag/v3.4.0) · [جميع الإصدارات](https://github.com/redasalem/veycraft/releases) · [سجل التغييرات](CHANGELOG.md)
 - **الأدلة:** [`AGENTS.md`](AGENTS.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/FREELANCE_MISSION_CONTROL.md`](docs/FREELANCE_MISSION_CONTROL.md) · [`docs/execution-safety.md`](docs/execution-safety.md) · [`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md) · [`docs/chat-commands.md`](docs/chat-commands.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/AGENT_QUEUE_PLAYBOOK.md`](docs/AGENT_QUEUE_PLAYBOOK.md) · [`mcp/README.md`](mcp/README.md) · [`PLATFORMS.md`](PLATFORMS.md)
 - **الدعم والبلاغات:** [مشكلات GitHub](https://github.com/redasalem/veycraft/issues) · [المعاينة التفاعلية](https://redasalem.github.io/veycraft/) · [`HIRED.md`](HIRED.md)
 
