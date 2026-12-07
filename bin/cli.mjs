@@ -65,6 +65,10 @@ import {
   runCdpCli,
 } from './cdp-ops.mjs';
 import {
+  evaluateUniversalRuntime,
+  runRuntimeCli,
+} from './runtime-capabilities.mjs';
+import {
   runResumeDataCli,
 } from './resume-data.mjs';
 import {
@@ -142,6 +146,7 @@ let receiptArgs = [];
 let followUpArgs = [];
 let freelanceArgs = [];
 let gmailArgs = [];
+let runtimeArgs = [];
 
 for (let i = 0; i < ARGV.length; i++) {
   if (positional[0] === 'career' && (positional[1] || '').toLowerCase() === 'sync') {
@@ -202,6 +207,10 @@ for (let i = 0; i < ARGV.length; i++) {
   }
   if (positional[0] === 'gmail') {
     gmailArgs = ARGV.slice(i);
+    break;
+  }
+  if (positional[0] === 'runtime') {
+    runtimeArgs = ARGV.slice(i);
     break;
   }
   const a = ARGV[i];
@@ -936,8 +945,18 @@ async function cmdDoctor() {
         readOnly: true,
       });
 
+  const runtimeCapabilities = evaluateUniversalRuntime({
+    root: ROOT,
+    home: HOME,
+    stage: 'startup',
+  });
+  const doctorPayload = {
+    ...snap.payload,
+    runtime_capabilities: runtimeCapabilities,
+  };
+
   if (jsonMode) {
-    console.log(JSON.stringify(snap.payload, null, 2));
+    console.log(JSON.stringify(doctorPayload, null, 2));
   } else {
     console.log(paint('36', `\n${ATTRIBUTION_BANNER}`));
     console.log(paint('36', `Veycraft Doctor${fixMode ? ' (--fix)' : ''} — ${ROOT}\n`));
@@ -2083,6 +2102,7 @@ Core & Verification Commands:
   veycraft feed-scan (--all | --url <u> | --file <p>) [--top <n>] [--min-budget <n>] [--json] Zero-token SSRF-safe RSS/Atom/JSON radar & daily digest
   veycraft browser-script <distill-feed|distill-form|batch-fill> [--json] Output read-only DOM distiller or non-submitting batch-fill payload
   veycraft cdp <status|login|close|open|snapshot|eval|click|fill|fill-many|wait|upload|approve-submit|migrate-profile> [--port 9222] [--json] Native 127.0.0.1 Chrome DevTools Protocol CLI (zero MCP lock-in)
+  veycraft runtime [confirm-visible] [--port 9223] [--stage <s|...>] [--lang en|ar] [--host-json <json>] [--json] Inspect Host/Machine/Browser capabilities, adaptive guidance & TTY visibility receipt
   veycraft eval [--baseline | --file <json> | --journeys] Run deterministic safety assertions & journey tests
   veycraft proof [--global | -g]                   Generate reproducible proof-card.svg & proof-card.md
   veycraft status [--global | -g] [--json]         Print readiness gates, warm-up cap & pipeline funnel summary
@@ -2111,7 +2131,7 @@ try {
     throw new Error(`Node.js >= 22 is required (found ${process.versions.node}). Upgrade from https://nodejs.org/.`);
   }
   if (argErr) throw new Error(argErr);
-  const subHasHelp = [...fastOpsArgs, ...cdpArgs, ...resumeArgs, ...matchArgs, ...careerSyncArgs, ...careerWriteArgs, ...preSubmitArgs, ...freelanceArgs].some(a => a === '--help' || a === '-h');
+  const subHasHelp = [...fastOpsArgs, ...cdpArgs, ...resumeArgs, ...matchArgs, ...careerSyncArgs, ...careerWriteArgs, ...preSubmitArgs, ...freelanceArgs, ...runtimeArgs].some(a => a === '--help' || a === '-h');
   const isMutatingLocalCommand =
     command === 'init' ||
     command === 'onboard' ||
@@ -2305,6 +2325,18 @@ try {
   else if (command === 'gmail') {
     const { runGmailCli } = await import('./gmail-provider.mjs');
     const res = await runGmailCli(ROOT, gmailArgs, { home: HOME });
+    if (res.json) {
+      console.log(JSON.stringify(res.data, null, 2));
+    } else {
+      for (const line of res.lines) {
+        if (res.exitCode !== 0) fail(line);
+        else info(line);
+      }
+    }
+    if (res.exitCode !== 0) process.exitCode = res.exitCode;
+  }
+  else if (command === 'runtime') {
+    const res = await runRuntimeCli(ROOT, runtimeArgs, { defaultJson: opts.json, home: HOME });
     if (res.json) {
       console.log(JSON.stringify(res.data, null, 2));
     } else {

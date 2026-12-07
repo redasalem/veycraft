@@ -20,6 +20,11 @@ import {
   inspectChromeProfileState,
   migrateLegacyChromeProfile,
 } from './core-ops.mjs';
+import {
+  detectMachineCapabilities,
+  evaluateBrowserSessionState,
+  evaluateUniversalRuntime,
+} from './runtime-capabilities.mjs';
 import { evaluatePreSubmitGate } from './career-intelligence.mjs';
 import {
   isBlockedSsrfUrl,
@@ -1416,13 +1421,16 @@ export async function surfaceCdpWindow(client, targetId, {
   timeoutMs = 4000,
 } = {}) {
   let windowId = null;
+  let windowState = null;
   let boundsApplied = false;
+  let bringToFrontOk = false;
   if (targetId) {
     try {
       const winInfo = await client.send('Browser.getWindowForTarget', { targetId }, { timeoutMs });
       if (Number.isInteger(winInfo?.windowId)) {
         windowId = winInfo.windowId;
-        if (winInfo.bounds?.windowState && winInfo.bounds.windowState !== 'normal') {
+        windowState = typeof winInfo.bounds?.windowState === 'string' ? winInfo.bounds.windowState : 'normal';
+        if (windowState !== 'normal') {
           await client.send('Browser.setWindowBounds', {
             windowId,
             bounds: { windowState: 'normal' },
@@ -1433,13 +1441,26 @@ export async function surfaceCdpWindow(client, targetId, {
           bounds: { windowState: 'normal', left, top, width, height },
         }, { timeoutMs });
         boundsApplied = true;
+        windowState = 'normal';
       }
     } catch {
       // Browser domain may be restricted on some targets; continue to Page.bringToFront
     }
   }
-  await client.send('Page.bringToFront', {}, { timeoutMs }).catch(() => {});
-  return { window_id: windowId, bounds_applied: boundsApplied };
+  try {
+    await client.send('Page.bringToFront', {}, { timeoutMs });
+    bringToFrontOk = true;
+  } catch {
+    bringToFrontOk = false;
+  }
+  const osWindowDetected = Boolean(Number.isInteger(windowId) && windowState !== 'minimized');
+  return {
+    window_id: windowId,
+    window_state: windowState,
+    bounds_applied: boundsApplied,
+    bring_to_front_ok: bringToFrontOk,
+    os_window_detected: osWindowDetected,
+  };
 }
 
 export async function ensureCdpChrome({
@@ -5656,6 +5677,23 @@ export async function runCdpCli(root, argv = [], {
       });
     } catch (err) {
       if (!launch || noLaunch) {
+        const runtimeEval = evaluateUniversalRuntime({
+          root,
+          home,
+          env,
+          platform,
+          stdinIsTTY: Boolean(stdinStream?.isTTY),
+          stdoutIsTTY: Boolean(stdoutStream?.isTTY),
+          detectBrowserImpl,
+          browserSessionInput: {
+            cdpConnected: false,
+            port,
+            profileDir,
+            userConfirmedVisible: null,
+          },
+          stage: 'startup',
+        });
+        const bs = runtimeEval.browser_session;
         const data = {
           ok: true,
           connected: false,
@@ -5667,6 +5705,13 @@ export async function runCdpCli(root, argv = [], {
           profile_state: profileState,
           tabs_count: 0,
           tabs: [],
+          cdp_connected: bs.cdp_connected,
+          os_window_detected: bs.os_window_detected,
+          window_foreground: bs.window_foreground,
+          user_confirmed_visible: bs.user_confirmed_visible,
+          remote_cloud: bs.remote_cloud,
+          window_visibility: bs.window_visibility,
+          runtime_guidance: runtimeEval.guidance,
           hint: `Run \`veycraft cdp open <url>\` or \`veycraft cdp login\` to launch Chrome CDP on ${CDP_HOST}:${port}.`,
         };
         return {
@@ -5694,6 +5739,34 @@ export async function runCdpCli(root, argv = [], {
       url: String(t.url || ''),
       active: Boolean(active && t.id === active.id),
     }));
+    const runtimeEval = evaluateUniversalRuntime({
+      root,
+      home,
+      env,
+      platform,
+      stdinIsTTY: Boolean(stdinStream?.isTTY),
+      stdoutIsTTY: Boolean(stdoutStream?.isTTY),
+      detectBrowserImpl,
+      browserSessionInput: {
+        cdpConnected: true,
+        port: activePort,
+        profileDir: chrome.profile_dir,
+        activeTarget: active
+          ? {
+              target_id: active.id || null,
+              title: String(active.title || ''),
+              url: String(active.url || ''),
+            }
+          : null,
+        osVisibilityEvidence: 'unknown',
+        osWindowDetected: null,
+        windowForeground: null,
+        userConfirmedVisible: null,
+        launchedBy: chrome.launched ? 'veycraft_cdp' : 'external_attached',
+      },
+      stage: 'connect',
+    });
+    const bs = runtimeEval.browser_session;
     const data = {
       ok: true,
       connected: true,
@@ -5707,6 +5780,13 @@ export async function runCdpCli(root, argv = [], {
       profile_state: profileState,
       tabs_count: tabs.length,
       tabs,
+      cdp_connected: bs.cdp_connected,
+      os_window_detected: bs.os_window_detected,
+      window_foreground: bs.window_foreground,
+      user_confirmed_visible: bs.user_confirmed_visible,
+      remote_cloud: bs.remote_cloud,
+      window_visibility: bs.window_visibility,
+      runtime_guidance: runtimeEval.guidance,
     };
     const lines = [
       `CDP Connected: http://${CDP_HOST}:${activePort} (${data.browser}${chrome.launched ? ' · auto-launched' : ' · attached'})`,
@@ -5991,6 +6071,51 @@ export async function runCdpCli(root, argv = [], {
             platform,
           })
         : null;
+      const machineCaps = detectMachineCapabilities({
+        root,
+        home,
+        env,
+        platform,
+        stdinIsTTY: Boolean(stdinStream?.isTTY),
+        stdoutIsTTY: Boolean(stdoutStream?.isTTY),
+        detectBrowserImpl,
+      });
+      const osWindowDetected = Boolean(windowSurface.os_window_detected);
+      const cdpSurfaceApiOk = Boolean(
+        osWindowDetected &&
+        windowSurface.bounds_applied &&
+        windowSurface.bring_to_front_ok,
+      );
+      const windowForeground = Boolean(
+        cdpSurfaceApiOk &&
+        !machineCaps.is_background_shell &&
+        machineCaps.desktop_session_visible === 'supported',
+      );
+      // Backwards-compatible legacy alias: strictly conservative (NEVER true in a background shell or headless desktop).
+      // Canonical visibility truth is `window_visibility` + `user_confirmed_visible` + evidence fields.
+      const windowSurfaced = windowForeground;
+      const browserSession = evaluateBrowserSessionState({
+        cdpConnected: true,
+        port: chrome.port,
+        profileDir: chrome.profile_dir,
+        activeTarget: {
+          target_id: target.id || null,
+          title: info?.title || '',
+          url: finalUrl || safeUrl,
+        },
+        osVisibilityEvidence: osWindowDetected
+          ? (machineCaps.is_background_shell ? 'hidden' : 'confirmed')
+          : 'unknown',
+        osWindowDetected,
+        windowForeground,
+        windowId: windowSurface.window_id,
+        boundsApplied: windowSurface.bounds_applied,
+        userConfirmedVisible: null,
+        launchedBy: chrome.launched ? 'veycraft_cdp' : 'external_attached',
+        isRemoteBrowser: false,
+        isBackgroundShell: machineCaps.is_background_shell,
+        desktopSessionVisible: machineCaps.desktop_session_visible,
+      });
       const data = {
         ok: true,
         mode: isLogin ? 'login' : 'open',
@@ -6006,9 +6131,17 @@ export async function runCdpCli(root, argv = [], {
         url: finalUrl || safeUrl,
         title: info?.title || '',
         navigated_to: safeUrl,
-        window_surfaced: true,
+        cdp_connected: browserSession.cdp_connected,
+        cdp_surface_api_ok: cdpSurfaceApiOk,
+        os_window_detected: browserSession.os_window_detected,
+        window_foreground: browserSession.window_foreground,
+        user_confirmed_visible: browserSession.user_confirmed_visible,
+        remote_cloud: browserSession.remote_cloud,
+        window_visibility: browserSession.window_visibility,
+        window_surfaced: windowSurfaced,
         window_id: windowSurface.window_id,
         bounds_applied: windowSurface.bounds_applied,
+        bring_to_front_ok: windowSurface.bring_to_front_ok,
         ...(fallbackCommand ? { fallbackCommand } : {}),
       };
       return {

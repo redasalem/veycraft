@@ -261,6 +261,7 @@ jobs:
           node --check bin/gmail-provider.mjs
           node --check bin/gmail-intel.mjs
           node --check bin/gmail-lifecycle.mjs
+          node --check bin/runtime-capabilities.mjs
           node --check scripts/verify-repo-integrity.mjs
           npm run pack:check
           node ./bin/cli.mjs --version --json

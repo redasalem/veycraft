@@ -890,6 +890,9 @@ test('11. cdp login preserves existing Chrome tabs by default, requires explicit
     const res = await runCdpCli(wsDir, ['login', '--reset-browser', '--json'], {
       nodeVersion: '22.12.0',
       platform: 'win32',
+      env: { PSModulePath: 'C:\\PS' },
+      stdinStream: { isTTY: true },
+      stdoutStream: { isTTY: true },
       WebSocketImpl: MockWebSocket,
       fetchImpl: () => {},
       httpRequestImpl: resetHttp,
@@ -903,7 +906,10 @@ test('11. cdp login preserves existing Chrome tabs by default, requires explicit
     assert.equal(res.data.closed_stale, true);
     assert.equal(res.data.launched, true);
     assert.equal(res.data.navigated_to, DEFAULT_LOGIN_URL);
+    assert.equal(res.data.cdp_surface_api_ok, true);
     assert.equal(res.data.window_surfaced, true);
+    assert.equal(res.data.user_confirmed_visible, null);
+    assert.equal(res.data.window_visibility, 'os_window_unconfirmed');
     assert.equal(res.data.window_id, 77);
     assert.equal(res.data.bounds_applied, true);
 

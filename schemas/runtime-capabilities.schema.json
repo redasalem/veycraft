@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://redasalem.github.io/veycraft/schemas/runtime-capabilities.schema.json",
+  "title": "Veycraft Universal Agent & Browser Capability Contract",
+  "description": "Strict 3-layer runtime capability contract separating explicit Host Capabilities, locally probed Machine Capabilities, and observed Browser Session State, plus Adaptive User Guidance output.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "host_capabilities",
+    "machine_capabilities",
+    "browser_session",
+    "runtime_config",
+    "resolution",
+    "security_invariants"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "capabilityState": {
+      "type": "string",
+      "enum": ["supported", "unsupported", "unknown", "not_verified"]
+    },
+    "windowVisibility": {
+      "type": "string",
+      "enum": ["visible_confirmed", "os_window_unconfirmed", "hidden_background", "remote_cloud", "unknown"]
+    },
+    "osVisibilityEvidence": {
+      "type": "string",
+      "enum": ["confirmed", "hidden", "not_applicable", "unknown"]
+    },
+    "executionMode": {
+      "type": "string",
+      "enum": ["local_visible", "local_headless", "remote_browser", "manual_guided", "manual_handoff"]
+    },
+    "guidanceCase": {
+      "type": "string",
+      "enum": [
+        "A_LOCAL_CLI_HIDDEN_WINDOW",
+        "B_LOCAL_VISIBLE_READY",
+        "C_REMOTE_CLOUD_BROWSER",
+        "D_CLI_ONLY_NO_BROWSER_TOOL",
+        "E_NO_TERMINAL_NO_BROWSER_MANUAL",
+        "F_UNKNOWN_HOST_CAPABILITIES"
+      ]
+    }
+  },
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "evaluated_at": { "type": "string" },
+    "host_capabilities": {
+      "type": "object",
+      "required": [
+        "source",
+        "verification_status",
+        "host_name",
+        "terminal",
+        "interactive_tty",
+        "browser_control",
+        "local_cdp",
+        "remote_browser",
+        "window_focus",
+        "screenshots",
+        "file_upload"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "type": "string", "enum": ["explicit_host_input", "unspecified_default_unknown"] },
+        "verification_status": { "type": "string", "enum": ["declared_unverified", "unverified_unknown"] },
+        "host_name": { "type": ["string", "null"] },
+        "terminal": { "$ref": "#/$defs/capabilityState" },
+        "interactive_tty": { "$ref": "#/$defs/capabilityState" },
+        "browser_control": { "$ref": "#/$defs/capabilityState" },
+        "local_cdp": { "$ref": "#/$defs/capabilityState" },
+        "remote_browser": { "$ref": "#/$defs/capabilityState" },
+        "window_focus": { "$ref": "#/$defs/capabilityState" },
+        "screenshots": { "$ref": "#/$defs/capabilityState" },
+        "file_upload": { "$ref": "#/$defs/capabilityState" }
+      }
+    },
+    "machine_capabilities": {
+      "type": "object",
+      "required": [
+        "os",
+        "arch",
+        "cwd",
+        "shell_kind",
+        "is_interactive_tty",
+        "is_background_shell",
+        "desktop_session_visible",
+        "local_browser_binary",
+        "local_browser_launch",
+        "isolated_profile_dir",
+        "profile_status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "os": { "type": "string" },
+        "arch": { "type": "string" },
+        "cwd": { "type": "string" },
+        "shell_kind": { "type": "string" },
+        "is_interactive_tty": { "type": "boolean" },
+        "is_background_shell": { "type": "boolean" },
+        "desktop_session_visible": { "$ref": "#/$defs/capabilityState" },
+        "local_browser_binary": { "type": ["string", "null"] },
+        "local_browser_launch": { "$ref": "#/$defs/capabilityState" },
+        "isolated_profile_dir": { "type": "string" },
+        "profile_status": { "type": "string" }
+      }
+    },
+    "browser_session": {
+      "type": "object",
+      "required": [
+        "cdp_connected",
+        "cdp_host",
+        "port",
+        "profile_dir",
+        "browser_session_id",
+        "window_visibility",
+        "os_window_detected",
+        "window_foreground",
+        "window_id",
+        "os_visibility_evidence",
+        "bounds_applied",
+        "user_confirmed_visible",
+        "visibility_receipt_status",
+        "remote_cloud",
+        "active_target"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cdp_connected": { "type": "boolean" },
+        "cdp_host": { "type": "string", "const": "127.0.0.1" },
+        "port": { "type": ["integer", "null"] },
+        "profile_dir": { "type": ["string", "null"] },
+        "browser_session_id": { "type": ["string", "null"] },
+        "window_visibility": { "$ref": "#/$defs/windowVisibility" },
+        "os_window_detected": { "type": ["boolean", "null"] },
+        "window_foreground": { "type": ["boolean", "null"] },
+        "window_id": { "type": ["integer", "null"] },
+        "os_visibility_evidence": { "$ref": "#/$defs/osVisibilityEvidence" },
+        "bounds_applied": { "type": "boolean" },
+        "user_confirmed_visible": { "type": ["boolean", "null"] },
+        "visibility_receipt_status": { "type": "string" },
+        "remote_cloud": { "type": "boolean" },
+        "launched_by": { "type": ["string", "null"] },
+        "active_target": {
+          "type": ["object", "null"],
+          "properties": {
+            "target_id": { "type": ["string", "null"] },
+            "title": { "type": ["string", "null"] },
+            "url": { "type": ["string", "null"] }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "runtime_config": {
+      "type": "object",
+      "required": ["source_path", "browser", "guidance"],
+      "additionalProperties": false,
+      "properties": {
+        "source_path": { "type": ["string", "null"] },
+        "browser": {
+          "type": "object",
+          "required": ["mode", "visibility", "preferred_provider", "cdp_port", "fallback_policy"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "type": "string", "enum": ["auto", "local", "remote", "manual"] },
+            "visibility": { "type": "string", "enum": ["visible", "headless", "auto"] },
+            "preferred_provider": { "type": "string", "enum": ["auto", "native_cdp", "host_browser", "remote_browser", "manual"] },
+            "cdp_port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+            "fallback_policy": { "type": "string", "enum": ["guided_manual", "fail_closed"] }
+          }
+        },
+        "guidance": {
+          "type": "object",
+          "required": ["enabled", "detail_level", "interactive_steps", "show_commands", "confirm_each_setup_step", "language"],
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "detail_level": { "type": "string", "enum": ["concise", "standard", "beginner"] },
+            "interactive_steps": { "type": "boolean" },
+            "show_commands": { "type": "boolean" },
+            "confirm_each_setup_step": { "type": "boolean" },
+            "language": { "type": "string", "enum": ["en", "ar"] }
+          }
+        }
+      }
+    },
+    "resolution": {
+      "type": "object",
+      "required": ["case_id", "selected_mode", "downgraded_from_preference", "downgrade_reason"],
+      "additionalProperties": false,
+      "properties": {
+        "case_id": { "$ref": "#/$defs/guidanceCase" },
+        "selected_mode": { "$ref": "#/$defs/executionMode" },
+        "downgraded_from_preference": { "type": "boolean" },
+        "downgrade_reason": { "type": ["string", "null"] }
+      }
+    },
+    "security_invariants": {
+      "type": "object",
+      "required": [
+        "approval_mode",
+        "per_application_approval",
+        "autopilot_allowed",
+        "cdp_host_locked",
+        "isolated_profile_required",
+        "form_drift_invalidation"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "approval_mode": { "type": "string", "const": "approve_before_submit" },
+        "per_application_approval": { "type": "boolean", "const": true },
+        "autopilot_allowed": { "type": "boolean", "const": false },
+        "cdp_host_locked": { "type": "string", "const": "127.0.0.1" },
+        "isolated_profile_required": { "type": "boolean", "const": true },
+        "form_drift_invalidation": { "type": "boolean", "const": true }
+      }
+    },
+    "guidance": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "language",
+        "stage",
+        "case_id",
+        "environment_status",
+        "selected_mode",
+        "user_action_required",
+        "can_continue_automation",
+        "can_enter_user_review",
+        "can_submit",
+        "can_safely_continue",
+        "next_action",
+        "command",
+        "expected_success",
+        "how_to_find_and_verify_window",
+        "what_not_to_do",
+        "troubleshooting",
+        "alternatives"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": { "type": "integer", "const": 1 },
+        "language": { "type": "string", "enum": ["en", "ar"] },
+        "stage": { "type": "string", "enum": ["startup", "connect", "form_review", "blocked_fallback"] },
+        "case_id": { "$ref": "#/$defs/guidanceCase" },
+        "environment_status": { "type": "string" },
+        "selected_mode": { "$ref": "#/$defs/executionMode" },
+        "user_action_required": { "type": "boolean" },
+        "can_continue_automation": { "type": "boolean" },
+        "can_enter_user_review": { "type": "boolean" },
+        "can_submit": { "type": "boolean", "const": false },
+        "can_safely_continue": { "type": "boolean" },
+        "next_action": { "type": "string" },
+        "command": {
+          "type": ["object", "null"],
+          "required": ["shell", "cwd", "run", "keep_terminal_open"],
+          "additionalProperties": false,
+          "properties": {
+            "shell": { "type": "string" },
+            "cwd": { "type": "string" },
+            "run": { "type": "string" },
+            "keep_terminal_open": { "type": "boolean" }
+          }
+        },
+        "expected_success": { "type": "string" },
+        "how_to_find_and_verify_window": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "what_not_to_do": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "troubleshooting": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "alternatives": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

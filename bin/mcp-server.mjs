@@ -23,6 +23,7 @@ import {
   runCareerAnalyticsForWorkspace,
   computeCareerWorkflowQueue,
 } from './career-intelligence.mjs';
+import { evaluateUniversalRuntime } from './runtime-capabilities.mjs';
 import { isObj } from './fs-safety.mjs';
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -97,6 +98,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
         offline_mode: { type: 'boolean', description: 'True when executed strictly offline without network probes.' },
         git_pre_commit_shield: { type: 'boolean', description: 'Whether the local Git pre-commit PII shield hook is active.' },
         link_audit: { type: 'object', description: 'Offline link syntax and SSRF hygiene check results.' },
+        runtime_capabilities: { type: 'object', description: 'Read-only Universal Runtime capability contract & adaptive user guidance (Host capabilities remain unknown unless explicitly supplied).' },
       },
       additionalProperties: true,
     },
@@ -241,6 +243,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
       properties: {
         actions: { type: 'array', items: { type: 'object' }, description: 'Prioritized read-only workflow action queue items.' },
         blockers: { type: 'array', items: { type: 'object' }, description: 'Detected setup or guardrail blockers requiring owner input.' },
+        runtime_capabilities: { type: 'object', description: 'Read-only Universal Runtime capability contract & adaptive user guidance for the next workflow step.' },
       },
       additionalProperties: true,
     },
@@ -378,7 +381,18 @@ export function createMcpDispatcher({
           env,
           platform,
         });
-        return snap.payload;
+        const runtimeCapabilities = evaluateUniversalRuntime({
+          root: effRoot,
+          home,
+          env,
+          platform,
+          hostCapabilities: null,
+          stage: 'startup',
+        });
+        return {
+          ...snap.payload,
+          runtime_capabilities: runtimeCapabilities,
+        };
       }
       case 'veycraft_route':
         return matchNaturalLanguageRoute(args.query);
@@ -422,14 +436,29 @@ export function createMcpDispatcher({
         });
         return { summary, analytics };
       }
-      case 'veycraft_career_next':
-        return computeCareerWorkflowQueue(workspaceRoot, {
+      case 'veycraft_career_next': {
+        const queue = computeCareerWorkflowQueue(workspaceRoot, {
           home,
           sourceRoot: packageSource,
           jobId: args.job_id || null,
           personaId: args.persona_id || null,
           language: args.language || 'en',
         });
+        const runtimeLang = args.language === 'ar' ? 'ar' : 'en';
+        const runtimeCapabilities = evaluateUniversalRuntime({
+          root: workspaceRoot,
+          home,
+          env,
+          platform,
+          hostCapabilities: null,
+          stage: 'startup',
+          lang: runtimeLang,
+        });
+        return {
+          ...queue,
+          runtime_capabilities: runtimeCapabilities,
+        };
+      }
       case 'veycraft_get_skill':
         return readSkillByName(args.name, {
           root: workspaceRoot,
@@ -574,6 +603,7 @@ export function createMcpDispatcher({
               instructions: [
                 'Veycraft local MCP server runs strictly offline and read-only.',
                 'Never bypass dry_run: true or explicit human APPROVE gates.',
+                'Follow the Universal Runtime Capability Contract (veycraft runtime --json): never guess unknown Host capabilities, never treat window_surfaced or cdp_connected as user-confirmed visibility, and never treat a visibility confirmation receipt as Submit approval.',
                 'Only allowlisted public framework skills, manifest, registry, and safety invariants are exposed as resources; context/, logs/, .env, and browser-profile/ are never exposed via resources.',
               ].join(' '),
             },

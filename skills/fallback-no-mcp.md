@@ -30,7 +30,11 @@ Use whenever the owner interacts through a web chat without MCP/local filesystem
 
 ## Deterministic Step-by-Step Execution
 
-1. **State exact boundaries & available route:** Tell the owner upfront which step cannot run automatically (e.g., web chat cannot write local files or open `./workspace/.chrome-profile`; missing Playwright/CDP cannot browse live LinkedIn or auto-fill forms; no native `.docx` converter exists). Note that when local Node.js CLI access is available, Veycraft's native PDF engine (`bin/pdf-engine.mjs`) generates validated vector PDFs 100% offline without any browser or MCP server. Keep all independent steps moving immediately.
+1. **Align with Universal Runtime Contract & State Exact Boundaries (`veycraft runtime --json`):** Classify the active environment using the Runtime Contract (`Cases D, E, F`, or `Remote Browser` without file upload) without guessing unknown Host capabilities:
+   - **Agent without Browser Tool (Case D):** If local Node.js CLI + Chrome binary exist, route to Local CDP (`veycraft cdp`) via `guidance.command`; otherwise prepare a validated local native vector PDF (`bin/pdf-engine.mjs`) + grounded answers for manual browser submission.
+   - **No Terminal & No Browser (Case E, pure Web Chat):** State clearly that chat cannot write local files, run commands, open `./workspace/.chrome-profile`, or submit forms; deliver structured CV content, JD analysis, links, and grounded answers for manual submission.
+   - **Host Capabilities Unknown (Case F):** Discover only what is locally verifiable, ask the user only the minimal missing question, and never assume terminal or browser control.
+   - **Remote/Cloud Browser without File Upload (Case C):** State clearly that the browser is remote (never tell the user to search for a local Chrome window), use Preview/Screenshot or Read-Back Table for review, and provide manual CV upload steps when `file_upload` is unsupported.
 2. **Request only missing inputs cleanly:** Ask for whichever input is missing:
    - Pasted JD text / screenshot / URL content (when live browsing is blocked)
    - Pasted CV text / `.md` / `.txt` / `.docx` / readable profile PDF (when local files or PDF readers are unavailable)
