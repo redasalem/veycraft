@@ -868,25 +868,35 @@ test('Phase 2.5: Background Shell with OS window detected sets cdp_surface_api_o
         if (!this._listeners.has(ev)) this._listeners.set(ev, []);
         this._listeners.get(ev).push(fn);
       }
-      _emit(ev, data) { for (const fn of (this._listeners.get(ev) || [])) fn(data); }
+      removeEventListener(ev, fn) {
+        const list = this._listeners.get(ev);
+        if (!list) return;
+        const idx = list.indexOf(fn);
+        if (idx >= 0) list.splice(idx, 1);
+      }
+      _emit(ev, data) { for (const fn of [...(this._listeners.get(ev) || [])]) fn(data); }
       send(raw) {
         const req = JSON.parse(raw);
         if (req.method === 'Browser.getWindowForTarget') {
-          this._emit('message', { data: JSON.stringify({ id: req.id, result: { windowId: 88, bounds: { windowState: 'normal' } } }) });
+          setTimeout(() => this._emit('message', { data: JSON.stringify({ id: req.id, result: { windowId: 88, bounds: { windowState: 'normal' } } }) }), 0);
           return;
         }
         if (req.method === 'Page.navigate') {
-          this._emit('message', { data: JSON.stringify({ id: req.id, result: { frameId: 'F1' } }) });
+          setTimeout(() => this._emit('message', { data: JSON.stringify({ id: req.id, result: { frameId: 'F1' } }) }), 0);
           setTimeout(() => this._emit('message', { data: JSON.stringify({ method: 'Page.loadEventFired', params: { timestamp: 1 } }) }), 5);
           return;
         }
         if (req.method === 'Runtime.evaluate') {
-          this._emit('message', { data: JSON.stringify({ id: req.id, result: { result: { type: 'object', value: { url: 'https://example.com/', title: 'Example Domain' } } } }) });
+          setTimeout(() => this._emit('message', { data: JSON.stringify({ id: req.id, result: { result: { type: 'object', value: { url: 'https://example.com/', title: 'Example Domain' } } } }) }), 0);
           return;
         }
-        this._emit('message', { data: JSON.stringify({ id: req.id, result: {} }) });
+        setTimeout(() => this._emit('message', { data: JSON.stringify({ id: req.id, result: {} }) }), 0);
       }
-      close() { this.readyState = 3; }
+      close() {
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        setTimeout(() => this._emit('close', {}), 0);
+      }
     }
 
     const mockHttp = async ({ endpointPath }) => {
