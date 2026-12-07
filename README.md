@@ -251,13 +251,12 @@ npm run test:unit
 npm run prepublishOnly
 ```
 
-Verified `v3.4.0` test & package results:
+Verified `v3.5.0` test & package results:
 - **Deterministic skill eval harness:** `20/20` baseline assertions and `20/20` live fixture assertions passing.
-- **Unit & real-Chrome integration tests (`npm run test:unit`):** `302/302` passing.
-- **Synthetic journey & full integration matrix (`eval --journeys`):** `318/318` passing.
-- **Repository engineering integrity gate (`node scripts/verify-repo-integrity.mjs`):** `359` files scanned, `0` findings.
+- **Full automated test matrix (`eval --journeys` + `evals/*.test.mjs`):** `322/322` passing across unit, integration, and real-Chrome E2E suites.
+- **Repository engineering integrity gate (`node scripts/verify-repo-integrity.mjs`):** `381` files scanned, `0` findings.
 - **Cross-platform CI (`validate-repo.yml`):** `validate` + `cli-smoke` passing on `ubuntu-latest`, `macos-latest`, and `windows-latest` (including isolated `init`, `doctor`, `eval`, and `mcp` checks).
-- **Package hygiene (`npm run pack:check`):** `307` files, `0` runtime dependencies, `0` dev dependencies, `0` private files included.
+- **Package hygiene (`npm run pack:check`):** `329` files, `0` runtime dependencies, `0` dev dependencies, `0` private files included.
 
 ---
 
@@ -266,7 +265,7 @@ Verified `v3.4.0` test & package results:
 ```text
 veycraft/
 ├── bin/          # Zero-dependency CLI, PDF engine, CDP ops, state machine, submission & receipt engines, MCP & UI servers
-├── skills/       # 56 Markdown playbooks (42 core/meta + 14 platform/ATS playbooks) + REGISTRY.md
+├── skills/       # 61 Markdown playbooks (47 core/meta + 14 platform/ATS playbooks) + REGISTRY.md
 ├── config/       # Default safety guardrails (guardrails.yaml: dry_run: true) and invariants.txt
 ├── schemas/      # JSON schemas for resume data, ledger, runs, profile plans, and receipts
 ├── templates/    # Single-column semantic ATS resume and cover-letter templates
@@ -302,7 +301,7 @@ Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md), [`ACCEPT
 
 ## Documentation and Links
 
-- **Package & Releases:** [npm (`veycraft@3.4.0`)](https://www.npmjs.com/package/veycraft) · [Release `v3.4.0`](https://github.com/redasalem/veycraft/releases/tag/v3.4.0) · [All Releases](https://github.com/redasalem/veycraft/releases) · [Changelog](CHANGELOG.md)
+- **Package & Releases:** [npm (`veycraft@3.5.0`)](https://www.npmjs.com/package/veycraft) · [Glama MCP (`Grade A`)](https://glama.ai/mcp/servers/redasalem/veycraft) · [Release `v3.5.0`](https://github.com/redasalem/veycraft/releases/tag/v3.5.0) · [All Releases](https://github.com/redasalem/veycraft/releases) · [Changelog](CHANGELOG.md)
 - **Guides:** [`AGENTS.md`](AGENTS.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/FREELANCE_MISSION_CONTROL.md`](docs/FREELANCE_MISSION_CONTROL.md) · [`docs/execution-safety.md`](docs/execution-safety.md) · [`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md) · [`docs/chat-commands.md`](docs/chat-commands.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/AGENT_QUEUE_PLAYBOOK.md`](docs/AGENT_QUEUE_PLAYBOOK.md) · [`mcp/README.md`](mcp/README.md) · [`PLATFORMS.md`](PLATFORMS.md)
 - **Support & Issues:** [GitHub Issues](https://github.com/redasalem/veycraft/issues) · [Interactive Demo](https://redasalem.github.io/veycraft/) · [`HIRED.md`](HIRED.md)
 

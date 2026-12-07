@@ -285,13 +285,12 @@ npm run prepublishOnly
 
 </div>
 
-نتائج التحقق الفعلية للإصدار `v3.4.0`:
+نتائج التحقق الفعلية للإصدار `v3.5.0`:
 - **حزمة التقييم الحتمية:** نجاح `20/20` في الاختبار المرجعي و`20/20` في اختبار المخرجات الحية.
-- **اختبارات الوحدات والتكامل مع Chrome (`npm run test:unit`):** نجاح `302/302` اختبارًا.
-- **مصفوفة رحلات العمل والتكامل الكاملة (`eval --journeys`):** نجاح `318/318` اختبارًا.
-- **بوابة سلامة المستودع (`node scripts/verify-repo-integrity.mjs`):** فحص `359` ملفًا دون أي ملاحظات (`0` findings).
+- **مصفوفة الاختبارات الكاملة (`eval --journeys` + `evals/*.test.mjs`):** نجاح `322/322` اختبارًا للوحدات والتكامل مع Chrome الحقيقي.
+- **بوابة سلامة المستودع (`node scripts/verify-repo-integrity.mjs`):** فحص `381` ملفًا دون أي ملاحظات (`0` findings).
 - **فحوصات CI عبر الأنظمة (`validate-repo.yml`):** نجاح `validate` و`cli-smoke` على `ubuntu-latest` و`macos-latest` و`windows-latest` (بما في ذلك اختبارات `init` و`doctor` و`eval` و`mcp` في مجلدات معزولة).
-- **سلامة الحزمة (`npm run pack:check`):** `307` ملفات، `0` تبعيات تشغيل، `0` تبعيات تطوير، و`0` ملفات خاصة.
+- **سلامة الحزمة (`npm run pack:check`):** `329` ملفًا، `0` تبعيات تشغيل، `0` تبعيات تطوير، و`0` ملفات خاصة.
 
 ---
 
@@ -302,7 +301,7 @@ npm run prepublishOnly
 ```text
 veycraft/
 ├── bin/          # Zero-dependency CLI, PDF engine, CDP ops, state machine, submission & receipt engines, MCP & UI servers
-├── skills/       # 56 Markdown playbooks (42 core/meta + 14 platform/ATS playbooks) + REGISTRY.md
+├── skills/       # 61 Markdown playbooks (47 core/meta + 14 platform/ATS playbooks) + REGISTRY.md
 ├── config/       # Default safety guardrails (guardrails.yaml: dry_run: true) and invariants.txt
 ├── schemas/      # JSON schemas for resume data, ledger, runs, profile plans, and receipts
 ├── templates/    # Single-column semantic ATS resume and cover-letter templates
@@ -340,7 +339,7 @@ veycraft/
 
 ## الوثائق والروابط
 
-- **الحزمة والإصدارات:** [npm (`veycraft@3.4.0`)](https://www.npmjs.com/package/veycraft) · [الإصدار `v3.4.0`](https://github.com/redasalem/veycraft/releases/tag/v3.4.0) · [جميع الإصدارات](https://github.com/redasalem/veycraft/releases) · [سجل التغييرات](CHANGELOG.md)
+- **الحزمة والإصدارات:** [npm (`veycraft@3.5.0`)](https://www.npmjs.com/package/veycraft) · [Glama MCP (`Grade A`)](https://glama.ai/mcp/servers/redasalem/veycraft) · [الإصدار `v3.5.0`](https://github.com/redasalem/veycraft/releases/tag/v3.5.0) · [جميع الإصدارات](https://github.com/redasalem/veycraft/releases) · [سجل التغييرات](CHANGELOG.md)
 - **الأدلة:** [`AGENTS.md`](AGENTS.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/FREELANCE_MISSION_CONTROL.md`](docs/FREELANCE_MISSION_CONTROL.md) · [`docs/execution-safety.md`](docs/execution-safety.md) · [`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md) · [`docs/chat-commands.md`](docs/chat-commands.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/AGENT_QUEUE_PLAYBOOK.md`](docs/AGENT_QUEUE_PLAYBOOK.md) · [`mcp/README.md`](mcp/README.md) · [`PLATFORMS.md`](PLATFORMS.md)
 - **الدعم والبلاغات:** [مشكلات GitHub](https://github.com/redasalem/veycraft/issues) · [المعاينة التفاعلية](https://redasalem.github.io/veycraft/) · [`HIRED.md`](HIRED.md)
 
