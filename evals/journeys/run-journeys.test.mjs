@@ -1262,5 +1262,5 @@ test('17. Senior Marketing Operations Suite (Skills 57-61, 61 Skills)', () => {
 
   // 2. .gitignore protects logs/ (including logs/marketing/<slug>/)
   const gitignore = fs.readFileSync(path.join(REPO_ROOT, '.gitignore'), 'utf8');
-  assert.match(gitignore, /^logs\/$/m, '.gitignore must ignore logs/ completely');
+  assert.match(gitignore, /^\/?logs\/\r?$/m, '.gitignore must ignore logs/ completely');
 });
