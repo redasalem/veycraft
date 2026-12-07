@@ -774,7 +774,7 @@ test('11. GitHub CLI Audit, Marketing Polish, Tiered Cleanup & CV Extraction (Sk
 
 test('12. Isolated Portfolio Builder & Multi-CLI Deployer (Skill 29 /build-portfolio, 56 Skills)', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'skills', 'skills-manifest.json'), 'utf8'));
-  assert.equal(manifest.skills.length, 56, `Expected 56 skills in manifest, got ${manifest.skills.length}`);
+  assert.equal(manifest.skills.length, 61, `Expected 61 skills in manifest, got ${manifest.skills.length}`);
   const byName = new Map(manifest.skills.map(s => [s.name, s]));
 
   // 1. Manifest parity & zero 5-gate /daily-run coupling
@@ -939,7 +939,7 @@ test('13. Portfolio Design System Studio, Automated Testing & Bounded Self-Heali
 
 test('14. Dual-Engine LinkedIn Growth, Recruiter Search, Feed Algorithm & Services Funnel (linkedin-growth v3.1.0, 56 Skills)', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'skills', 'skills-manifest.json'), 'utf8'));
-  assert.equal(manifest.skills.length, 56, `Expected 56 skills in manifest, got ${manifest.skills.length}`);
+  assert.equal(manifest.skills.length, 61, `Expected 61 skills in manifest, got ${manifest.skills.length}`);
   const byName = new Map(manifest.skills.map(s => [s.name, s]));
 
   // 1. Manifest parity & zero 5-gate /setup coupling
@@ -1044,7 +1044,7 @@ test('14. Dual-Engine LinkedIn Growth, Recruiter Search, Feed Algorithm & Servic
 
 test('15. Universal No-Clone GitHub CLI Remote Manager & Cross-Model Agent Bridges (Skill 54, 56 Skills)', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'skills', 'skills-manifest.json'), 'utf8'));
-  assert.equal(manifest.skills.length, 56, `Expected 56 skills in manifest, got ${manifest.skills.length}`);
+  assert.equal(manifest.skills.length, 61, `Expected 61 skills in manifest, got ${manifest.skills.length}`);
   const byName = new Map(manifest.skills.map(s => [s.name, s]));
 
   const s54 = byName.get('github-cli-remote-manager');
@@ -1101,7 +1101,7 @@ test('15. Universal No-Clone GitHub CLI Remote Manager & Cross-Model Agent Bridg
 
 test('16. Universal Freelance Service Publisher & Offer Radar Batch Bidder (Skills 55-56, 56 Skills)', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'skills', 'skills-manifest.json'), 'utf8'));
-  assert.equal(manifest.skills.length, 56, `Expected 56 skills in manifest, got ${manifest.skills.length}`);
+  assert.equal(manifest.skills.length, 61, `Expected 61 skills in manifest, got ${manifest.skills.length}`);
   const byName = new Map(manifest.skills.map(s => [s.name, s]));
 
   // 1. Manifest parity & acyclic DAG (zero /setup interrogate-and-onboard coupling)
@@ -1198,4 +1198,69 @@ test('16. Universal Freelance Service Publisher & Offer Radar Batch Bidder (Skil
     assert.ok(parsed.skills.includes(expectedSkill), `Missing ${expectedSkill} for "${prompt}"`);
     assert.ok(parsed.skills.length <= 7, `Skill count > 7 for "${prompt}": ${parsed.skills.length}`);
   }
+});
+
+test('17. Senior Marketing Operations Suite (Skills 57-61, 61 Skills)', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'skills', 'skills-manifest.json'), 'utf8'));
+  assert.equal(manifest.skills.length, 61, `Expected 61 skills in manifest, got ${manifest.skills.length}`);
+  const byName = new Map(manifest.skills.map(s => [s.name, s]));
+
+  const marketingSpecs = [
+    { name: 'product-marketing-context', file: '57-product-marketing-context.md', cmd: 'marketing-init', clauses: ['entity_type', '`product`', '`service`', '`personal_brand`', '55-freelance-profile-and-service-publisher.md', 'linkedin-growth.md', '28-recruiter-brand-and-domain-intelligence.md', 'April Dunford', 'logs/marketing/<slug>/product-context.md'] },
+    { name: 'growth-strategy-and-launch-planner', file: '58-growth-strategy-and-launch-planner.md', cmd: 'marketing-plan', clauses: ['AARRR', '1 Primary', '1 Secondary', '3-Phase Launch', 'logs/marketing/<slug>/growth-plan.md'] },
+    { name: 'copywriting-seo-and-geo', file: '59-copywriting-seo-and-geo.md', cmd: 'marketing-seo', clauses: ['Julian Shapiro', 'Grandma Rule', 'Banned AI Slop', 'ثورة حقيقية', 'GEO', 'logs/marketing/<slug>/copy-seo-geo.md'] },
+    { name: 'social-content-and-channel-playbooks', file: '60-social-content-and-channel-playbooks.md', cmd: 'marketing-content', clauses: ['linkedin-growth.md', '90/10', 'Show HN', 'Product Hunt', 'Banned AI Slop', 'ثورة حقيقية', 'Founder / Service Direct Outreach', '<= 75', 'APPROVE SEND', 'logs/marketing/<slug>/content-pack.md'] },
+    { name: 'marketing-publisher-and-analytics', file: '61-marketing-publisher-and-analytics.md', cmd: 'marketing-publish', clauses: ['DRAFT_ONLY', 'runtime --json', 'Live DOM Read-Back Table', 'APPROVE PUBLISH', 'APPROVE SEND', 'dry_run: true', 'UTM', 'MIN_N = 5', 'logs/marketing/<slug>/campaigns.json'] },
+  ];
+
+  // 1. Manifest parity, zero /setup coupling, acyclic DAG, skill clauses & full mirrors
+  for (const spec of marketingSpecs) {
+    const entry = byName.get(spec.name);
+    assert.ok(entry, `${spec.name} missing from skills-manifest.json`);
+    assert.equal(entry.version, '1.0.0');
+    assert.equal(entry.path, `skills/${spec.file}`);
+    assert.deepEqual(entry.requires_mcp, ['none']);
+    assert.ok(!entry.requires_skills.includes('interrogate-and-onboard'), `${spec.name} must not require /setup`);
+
+    // Acyclic DAG check
+    const seen = new Set();
+    const queue = [...(entry.requires_skills || [])];
+    while (queue.length) {
+      const cur = queue.shift();
+      assert.notEqual(cur, spec.name, `Circular requires_skills dependency detected involving ${spec.name}`);
+      if (!seen.has(cur)) {
+        seen.add(cur);
+        for (const nxt of byName.get(cur)?.requires_skills || []) queue.push(nxt);
+      }
+    }
+
+    // Skill body checks
+    const body = fs.readFileSync(path.join(REPO_ROOT, 'skills', spec.file), 'utf8');
+    assert.ok(body.split(/\r?\n/).length < 250, `skills/${spec.file} must stay under 250 lines`);
+    for (const h2 of [
+      '## When to Use & Preconditions',
+      '## Deterministic Step-by-Step Execution',
+      '## Anti-Patterns (What NEVER To Do) & Self-Verification Check',
+    ]) {
+      assert.ok(body.includes(h2), `skills/${spec.file} missing H2: ${h2}`);
+    }
+    for (const clause of spec.clauses) {
+      assert.ok(body.includes(clause), `skills/${spec.file} missing required clause: ${clause}`);
+    }
+
+    // Full mirrors: .agents/skills/, .agent/workflows/, commands/
+    const wrapper = fs.readFileSync(path.join(REPO_ROOT, '.agents', 'skills', spec.name, 'SKILL.md'), 'utf8');
+    assert.ok(wrapper.includes(`name: ${spec.name}`), `.agents/skills/${spec.name}/SKILL.md missing name`);
+    assert.ok(wrapper.includes(`skills/${spec.file}`), `.agents/skills/${spec.name}/SKILL.md missing canonical skill link`);
+
+    const wf = fs.readFileSync(path.join(REPO_ROOT, '.agent', 'workflows', `${spec.cmd}.md`), 'utf8');
+    assert.ok(wf.includes(`skills/${spec.file}`), `.agent/workflows/${spec.cmd}.md missing canonical skill link`);
+
+    const cmd = fs.readFileSync(path.join(REPO_ROOT, 'commands', `${spec.cmd}.md`), 'utf8');
+    assert.ok(cmd.includes(`skills/${spec.file}`), `commands/${spec.cmd}.md missing canonical skill link`);
+  }
+
+  // 2. .gitignore protects logs/ (including logs/marketing/<slug>/)
+  const gitignore = fs.readFileSync(path.join(REPO_ROOT, '.gitignore'), 'utf8');
+  assert.match(gitignore, /^logs\/$/m, '.gitignore must ignore logs/ completely');
 });

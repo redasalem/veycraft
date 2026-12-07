@@ -1,0 +1,2 @@
+Read `AGENTS.md` and `skills/REGISTRY.md` first.
+Follow `.agent/workflows/marketing-init.md` and `skills/57-product-marketing-context.md`. Classify `entity_type` (`product`, `service`, or `personal_brand`), inspect real project/CV sources first, ask at most 4 gap questions, apply April Dunford's 5-step positioning, and save the verified dossier to gitignored `logs/marketing/<slug>/product-context.md`.

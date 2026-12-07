@@ -1,25 +1,26 @@
 # Skill Registry — Compact Progressive Disclosure Index
 
-Read `AGENTS.md`, then use `node ./bin/cli.mjs route "<request>" --json` (or this index) to load **only the active skill playbook** (`veycraft_get_skill` supports `section` for partial reads). Full metadata lives in `skills/skills-manifest.json` (`56` skills: `42` core/meta + `14` platform/ATS playbooks).
+Read `AGENTS.md`, then use `node ./bin/cli.mjs route "<request>" --json` (or this index) to load **only the active skill playbook** (`veycraft_get_skill` supports `section` for partial reads). Full metadata lives in `skills/skills-manifest.json` (`61` skills: `47` core/meta + `14` platform/ATS playbooks).
 
 ## Natural-Language Intent Router
 
 | Intent | Minimal Skill Group | Readiness & Output |
 |---|---|---|
-| **Review / Import CV** | `01-resume-ingestion`, `14-privacy-pii-shield` | CV file/text -> Fact Table + hygiene audit |
-| **Create / Edit / Translate CV** | `27-universal-cv-builder`, `01-resume-ingestion`, `03-tailor-resume-and-verify`, `28-recruiter-brand-and-domain-intelligence` (+ `15-multilingual-adaptation`) | Facts/CV -> native PDF (`logs/resumes/cv-<slug>/` for third-party) |
-| **Tailor CV to JD** (`/quick-tailor`, `/tailor-cv`) | `01-resume-ingestion`, `03-tailor-resume-and-verify`, `21-ats-keyword-heatmap`, `28-recruiter-brand-and-domain-intelligence` | CV + JD -> Tailored native PDF + Evidence Map + True Gaps |
-| **LinkedIn Growth & Services** (`/linkedin-growth`) | `linkedin-growth`, `profile-intelligence-engine`, `03-tailor-resume-and-verify`, `28-recruiter-brand-and-domain-intelligence` | Profile + CV -> `0–100` SEO scorecard, Feed/Carousel/Services drafts (`DRAFT_ONLY` -> `APPROVE`) |
-| **Multi-Platform Profile Sync** (`/profile-update`) | `profile-intelligence-engine`, `01-resume-ingestion`, `03-tailor-resume-and-verify`, `11-portfolio-and-github-auditor`, `28-recruiter-brand-and-domain-intelligence`, `meta-self-verification` | CV + target role -> Schema-validated `profile-update-plan` (`DRAFT_ONLY` -> `APPROVE`) |
-| **Portfolio Design & Build** (`/portfolio-design`, `/build-portfolio`) | `29-portfolio-builder-and-deployer`, `30-portfolio-design-system-and-qa`, `01-resume-ingestion`, `11-portfolio-and-github-auditor`, `28-recruiter-brand-and-domain-intelligence`, `meta-self-verification` | CV/project facts -> Isolated `logs/portfolio/<slug>/` + WCAG tokens + 3-layer QA + `APPROVE` deploy |
-| **GitHub Audit & No-Clone Ops** (`/github-audit`, `/github-remote`) | `11-portfolio-and-github-auditor` or `54-github-cli-remote-manager`, `14-privacy-pii-shield`, `meta-self-verification` | `gh` CLI or URLs -> Inventory/CV project dossier or zero-clone `gh api` commits/PRs/Actions |
-| **Freelance Service & Bid Radar** (`/freelance-service`, `/freelance-bid`) | `55-freelance-profile-and-service-publisher` or `56-freelance-offer-radar-and-batch-bidder`, `14-privacy-pii-shield`, `18-condition-based-browser-waiting`, `24-circuit-breaker-and-antiban`, `25-prompt-injection-defense`, `meta-self-verification` | Service brief or feed URL -> SEO gig + cover (`APPROVE PUBLISH`) or ranked bids (`APPROVE <numbers>`) |
-| **Discover / Triage Jobs** | `02-discover-and-triage`, `25-prompt-injection-defense`, `26-deduplication-and-blacklist-guard`, `28-recruiter-brand-and-domain-intelligence`, `platforms/*` | CV + query/JDs -> Grounded `0–10` shortlist with URLs & verification dates |
-| **Apply to Job / Daily Run** (`/apply-url`, `/daily-run`) | `00-daily-run` (batch), `03-tailor-resume-and-verify`, `04-fill-and-apply`, `05-outreach-and-interview-prep`, `06-log-and-insights`, `meta-self-verification` | CV + JD + answers (5 gates for `/daily-run`) -> `cdp fill-many` + Read-Back -> `APPROVE` -> ledger |
-| **Interview / Offer / Contract** | `05-outreach-and-interview-prep`, `22-technical-assessment-architect`, `09-offer-negotiator`, `23-contract-and-nda-auditor` | JD/offer/NDA text -> `interview-dossier.md`, comp rationale, or red-flag audit (`DRAFT_ONLY`) |
-| **Tracking, Inbox & Analytics** (`/weekly-report`) | `06-log-and-insights`, `08-follow-up-radar`, `12-recruiter-inbox-triage`, `16-rejection-pattern-analyzer`, `17-score-calibration` | `logs/applications-log.json` -> `MIN_N = 5` analytics, follow-ups, inbox triage & gated Notion sync |
+| **Review / Import CV** | `01-resume-ingestion`, `14-privacy-pii-shield` | CV -> Fact Table + hygiene audit |
+| **Create / Edit / Translate CV** | `27-universal-cv-builder`, `01-resume-ingestion`, `03-tailor-resume-and-verify`, `28-recruiter-brand-and-domain-intelligence` (+ `15-multilingual-adaptation`) | Facts/CV -> native PDF/DOCX (`logs/resumes/cv-<slug>/`) |
+| **Tailor CV to JD** (`/quick-tailor`, `/tailor-cv`) | `01-resume-ingestion`, `03-tailor-resume-and-verify`, `21-ats-keyword-heatmap`, `28-recruiter-brand-and-domain-intelligence` | CV + JD -> Tailored PDF + Evidence Map + Gaps |
+| **LinkedIn Growth** (`/linkedin-growth`) | `linkedin-growth`, `profile-intelligence-engine`, `03-tailor-resume-and-verify`, `28-recruiter-brand-and-domain-intelligence` | Profile + CV -> `0–100` SEO, Feed & Services (`APPROVE`) |
+| **Profile Sync** (`/profile-update`) | `profile-intelligence-engine`, `01-resume-ingestion`, `03-tailor-resume-and-verify`, `11-portfolio-and-github-auditor`, `28-recruiter-brand-and-domain-intelligence`, `meta-self-verification` | CV + role -> `profile-update-plan` (`APPROVE`) |
+| **Portfolio Build** (`/portfolio-design`, `/build-portfolio`) | `29-portfolio-builder-and-deployer`, `30-portfolio-design-system-and-qa`, `01-resume-ingestion`, `11-portfolio-and-github-auditor`, `28-recruiter-brand-and-domain-intelligence`, `meta-self-verification` | Facts -> `logs/portfolio/<slug>/` + QA + `APPROVE` deploy |
+| **GitHub Ops** (`/github-audit`, `/github-remote`) | `11-portfolio-and-github-auditor` or `54-github-cli-remote-manager`, `14-privacy-pii-shield`, `meta-self-verification` | `gh` CLI -> dossier or zero-clone `gh api` ops |
+| **Freelance** (`/freelance-service`, `/freelance-bid`) | `55-freelance-profile-and-service-publisher` or `56-freelance-offer-radar-and-batch-bidder`, `14-privacy-pii-shield`, `18-condition-based-browser-waiting`, `24-circuit-breaker-and-antiban`, `25-prompt-injection-defense`, `meta-self-verification` | Gig (`APPROVE PUBLISH`) or bids (`APPROVE <numbers>`) |
+| **Marketing & Launch** (`/marketing-init`, `/marketing-plan`, `/marketing-seo`, `/marketing-content`, `/marketing-publish`) | `57-product-marketing-context`, `58-growth-strategy-and-launch-planner`, `59-copywriting-seo-and-geo`, `60-social-content-and-channel-playbooks`, `61-marketing-publisher-and-analytics` | `logs/marketing/<slug>/` context, plan, SEO/GEO, drafts & `APPROVE PUBLISH` |
+| **Discover Jobs** | `02-discover-and-triage`, `25-prompt-injection-defense`, `26-deduplication-and-blacklist-guard`, `28-recruiter-brand-and-domain-intelligence`, `platforms/*` | CV + query -> Grounded `0–10` shortlist + URLs |
+| **Apply / Daily Run** (`/apply-url`, `/daily-run`) | `00-daily-run`, `03-tailor-resume-and-verify`, `04-fill-and-apply`, `05-outreach-and-interview-prep`, `06-log-and-insights`, `meta-self-verification` | CV + JD -> `cdp fill-many` + Read-Back -> `APPROVE` |
+| **Interview / Offer / NDA** | `05-outreach-and-interview-prep`, `22-technical-assessment-architect`, `09-offer-negotiator`, `23-contract-and-nda-auditor` | Dossier, comp rationale, or red-flag audit (`DRAFT_ONLY`) |
+| **Tracking & Analytics** (`/weekly-report`) | `06-log-and-insights`, `08-follow-up-radar`, `12-recruiter-inbox-triage`, `16-rejection-pattern-analyzer`, `17-score-calibration` | `MIN_N = 5` analytics, follow-ups & gated Notion sync |
 
-## Core, Career-Ops & Meta Skills (`42` Playbooks)
+## Core, Career-Ops & Meta Skills (`47` Playbooks)
 
 | ID | Skill | Scope | File |
 |---|---|---|---|
@@ -58,6 +59,11 @@ Read `AGENTS.md`, then use `node ./bin/cli.mjs route "<request>" --json` (or thi
 | `54` | `github-cli-remote-manager` | `/github-remote` zero-clone `gh api` operations | `skills/54-github-cli-remote-manager.md` |
 | `55` | `freelance-profile-and-service-publisher` | `/freelance-service` SEO gig, cover & `APPROVE PUBLISH` | `skills/55-freelance-profile-and-service-publisher.md` |
 | `56` | `freelance-offer-radar-and-batch-bidder` | `/freelance-bid` `0–100%` radar & gated batch bids | `skills/56-freelance-offer-radar-and-batch-bidder.md` |
+| `57` | `product-marketing-context` | `/marketing-init` 3-entity Dunford context | `skills/57-product-marketing-context.md` |
+| `58` | `growth-strategy-and-launch-planner` | `/marketing-plan` AARRR & 4-week launch | `skills/58-growth-strategy-and-launch-planner.md` |
+| `59` | `copywriting-seo-and-geo` | `/marketing-seo` Shapiro copy, SEO & GEO | `skills/59-copywriting-seo-and-geo.md` |
+| `60` | `social-content-and-channel-playbooks` | `/marketing-content` multi-channel & First-20 | `skills/60-social-content-and-channel-playbooks.md` |
+| `61` | `marketing-publisher-and-analytics` | `/marketing-publish` `APPROVE PUBLISH` & UTM | `skills/61-marketing-publisher-and-analytics.md` |
 | `—` | `linkedin-growth` | `/linkedin-growth` Recruiter SEO, Feed & Services | `skills/linkedin-growth.md` |
 | `—` | `profile-intelligence-engine` | `/profile-update` schema-valid cross-platform sync | `skills/profile-intelligence-engine.md` |
 | `—` | `fallback-no-mcp` | Offline / web-chat manual-prep fallback | `skills/fallback-no-mcp.md` |

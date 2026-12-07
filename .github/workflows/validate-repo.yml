@@ -103,13 +103,15 @@ jobs:
 
           agent_skills = sorted(pathlib.Path(".agents/skills").glob("*/SKILL.md"))
           expected_wrappers = {
-              "apply-url", "contract-and-nda-auditor", "daily-run", "demo",
-              "freelance-offer-radar-and-batch-bidder",
-              "freelance-profile-and-service-publisher",
-              "github-cli-remote-manager", "linkedin-growth", "offer-negotiator",
-              "profile-intelligence-engine", "quick-tailor", "recruiter-inbox-triage",
-              "rejection-pattern-analyzer", "score-calibration", "setup", "tailor-cv",
-              "weekly-report",
+              "apply-url", "contract-and-nda-auditor", "copywriting-seo-and-geo",
+              "daily-run", "demo", "freelance-offer-radar-and-batch-bidder",
+              "freelance-profile-and-service-publisher", "github-cli-remote-manager",
+              "growth-strategy-and-launch-planner", "linkedin-growth",
+              "marketing-publisher-and-analytics", "offer-negotiator",
+              "product-marketing-context", "profile-intelligence-engine",
+              "quick-tailor", "recruiter-inbox-triage", "rejection-pattern-analyzer",
+              "score-calibration", "setup", "social-content-and-channel-playbooks",
+              "tailor-cv", "weekly-report",
           }
           actual_wrappers = {ap.parent.name for ap in agent_skills}
           if actual_wrappers != expected_wrappers:

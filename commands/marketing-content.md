@@ -1,0 +1,2 @@
+Read `AGENTS.md` and `skills/REGISTRY.md` first.
+Follow `.agent/workflows/marketing-content.md` and `skills/60-social-content-and-channel-playbooks.md`. Load `logs/marketing/<slug>/product-context.md`, delegate personal LinkedIn rules directly to `skills/linkedin-growth.md`, generate platform-native posts (X, Reddit 90/10, Show HN, Product Hunt, Facebook/Reels/Shorts) and `<= 75`-word Founder/Service Direct Outreach drafts (`DRAFT_ONLY` -> `APPROVE SEND`) with zero EN/AR Banned AI Slop, and save to `logs/marketing/<slug>/content-pack.md`.

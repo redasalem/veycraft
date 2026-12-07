@@ -2,11 +2,11 @@
 
 # Veycraft
 
-**Local-first, zero-dependency career operations CLI and 56-skill AI agent framework — automates safe job application preparation in real Chrome and stops for one explicit, job-bound human approval before every submission.**
+**Local-first, zero-dependency career & marketing operations CLI and 61-skill AI agent framework — automates safe job application preparation and marketing drafts in real Chrome and stops for explicit human approval before every submission or publish.**
 
 [![npm version](https://img.shields.io/npm/v/veycraft?color=cb3837&logo=npm)](https://www.npmjs.com/package/veycraft)
 [![CI](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml/badge.svg?branch=main)](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml)
-[![Release v3.4.0](https://img.shields.io/badge/release-v3.4.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.4.0)
+[![Release v3.5.0](https://img.shields.io/badge/release-v3.5.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.5.0)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](package.json)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -52,7 +52,9 @@ Veycraft separates safe local preparation from final submission across one deter
 
 ### PDF Resume Generation & Validation
 - **Genuine native PDF CV engine (`bin/pdf-engine.mjs`, `bin/pdf-ttf.mjs`, `bin/pdf-bidi.mjs`, `bin/cv-tailor.mjs`):** Renders tailored resumes and cached baseline CVs **directly from structured candidate data via native vector PDF drawing operations** (zero HTML or browser intermediary) with bundled OFL-1.1 fonts (`IBM Plex Sans Arabic` Regular & Bold embedded as `CIDFontType2` + `/ToUnicode` CMap), UAX #9 Bidirectional layout, Arabic contextual shaping (including Lam-Alef ligatures), clickable `/URI` link annotations, logical reading-order verification, and anti-clipping/anti-overlap checks.
-- **Structural & truth checks:** Validates `%PDF-`/`%%EOF`, page dimensions, extracted text, link annotations, SHA-256 hashes, zero placeholders, and zero fabricated skills/metrics; never modifies original CVs and excludes pre-existing manual `resume.html`/`resume.md` files from uploads.
+- **Structural & truth checks:** Validates `%PDF-`/`%%EOF`, page dimensions, extracted text, link annotations, SHA-256 hashes, zero placeholders, and zero fabricated skills/metrics; never modifies original CVs and never generates HTML CVs.
+- **Native OOXML Word (`.docx`) CV engine (`bin/docx-engine.mjs`):** Zero-dependency `.docx` generator with explicit Left-to-Right layout enforcement (`<w:bidi w:val="0"/>`, `en-US`) so English CVs render strictly LTR even on Arabic-locale Microsoft Word.
+- **Senior Marketing Operations Suite (`skills/57`–`61`, `/marketing-init`, `/marketing-plan`, `/marketing-seo`, `/marketing-content`, `/marketing-publish`):** Grounded 3-entity positioning (`product`, `service`, `personal_brand`) under gitignored `logs/marketing/<slug>/`, AARRR 1+1 channel launch plans, Julian Shapiro copy + SEO/GEO + EN/AR Banned AI Slop filter, platform-native social content + `<= 75`-word First-20 outreach (delegating personal LinkedIn to `skills/linkedin-growth.md`), and `APPROVE PUBLISH`-gated visible-browser staging + UTM analytics (`MIN_N = 5`).
 
 ### Chrome / CDP Session Management & Universal Agent Runtime (`veycraft runtime`)
 - **Zero-dependency loopback CDP (`bin/cdp-ops.mjs`):** Connects exclusively to `127.0.0.1` using Node.js built-in WebSocket and a canonical isolated browser profile (`workspace/.chrome-profile/`).

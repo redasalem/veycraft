@@ -1,0 +1,2 @@
+Read `AGENTS.md` and `skills/REGISTRY.md` first.
+Follow `.agent/workflows/marketing-plan.md` and `skills/58-growth-strategy-and-launch-planner.md`. Load `logs/marketing/<slug>/product-context.md`, diagnose the primary AARRR funnel bottleneck (fix Activation before scaling Acquisition), select `1 Primary + 1 Secondary` channels matched to `entity_type` and ICP, and save the 3-Phase Launch Playbook + 4-week calendar to `logs/marketing/<slug>/growth-plan.md`.

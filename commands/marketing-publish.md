@@ -1,0 +1,2 @@
+Read `AGENTS.md` and `skills/REGISTRY.md` first.
+Follow `.agent/workflows/marketing-publish.md` and `skills/61-marketing-publisher-and-analytics.md`. Run `node ./bin/cli.mjs runtime --json`, stage approved marketing drafts non-submittingly in the visible browser, show a Live DOM Read-Back Table, **HARD STOP** for explicit `APPROVE PUBLISH` or `APPROVE SEND` (zero live publish while `dry_run: true`), verify fresh post-publish receipts, and log UTM URLs + campaign metrics to `logs/marketing/<slug>/campaigns.json` (`MIN_N = 5`).

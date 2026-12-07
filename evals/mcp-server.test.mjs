@@ -505,7 +505,7 @@ test('MCP tools/list, all 8 read-only offline tools, and resources read/template
 
     const manifestRead = await client.request('resources/read', { uri: 'veycraft://manifest' });
     assert.equal(manifestRead.result.contents[0].mimeType, 'application/json');
-    assert.equal(JSON.parse(manifestRead.result.contents[0].text).skills.length, 56);
+    assert.equal(JSON.parse(manifestRead.result.contents[0].text).skills.length, 61);
 
     const registryRead = await client.request('resources/read', { uri: 'veycraft://registry' });
     assert.equal(registryRead.result.contents[0].mimeType, 'text/markdown');

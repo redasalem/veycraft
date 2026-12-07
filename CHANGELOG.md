@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-07 — Native OOXML Word (`.docx`) CV Engine & Senior Marketing Operations Suite (Skills 57–61)
+
+### Added & Changed
+- **Zero-Dependency Native OOXML Word (`.docx`) CV Engine (`bin/docx-engine.mjs`, `evals/docx-engine.test.mjs`):**
+  - Added a pure-Node.js OOXML `.docx` generator (`buildResumeDocxBuffer`, `generateAndValidateResumeDocxSync`) with `0` runtime/dev dependencies, strict English Left-to-Right layout enforcement (`<w:bidi w:val="0"/>`, `<w:jc w:val="left"/>`, `<w:rtl w:val="0"/>`, `en-US`, `compatibilityMode=15`) so English CVs always render LTR even on Arabic-locale Microsoft Word, plus structural ZIP/XML validation (17 unit tests).
+  - Removed remaining legacy `resume.html` fallback wording from `AGENTS.md`, `skills/04-fill-and-apply.md`, `.agent/workflows/quick-tailor.md`, and `.agents/skills/quick-tailor/SKILL.md` (PDF and genuine `.docx` only).
+- **Senior Marketing Operations Suite (`skills/57`–`61` — 61 Registered Skills, 22 `.agents/skills/` Wrappers):**
+  - `skills/57-product-marketing-context.md` (`/marketing-init`): 3-entity grounded root context (`product`, `service` linked to `context/cv.md` + Skill `55`, and `personal_brand` linked to `skills/linkedin-growth.md` + Skill `28`) using April Dunford's 5-Step Positioning, saved strictly under gitignored `logs/marketing/<slug>/product-context.md`.
+  - `skills/58-growth-strategy-and-launch-planner.md` (`/marketing-plan`): AARRR funnel diagnosis (fix Activation before scaling Acquisition), `1 Primary + 1 Secondary` channel focus cap, and 3-Phase Launch Playbook + 4-week calendar (`logs/marketing/<slug>/growth-plan.md`).
+  - `skills/59-copywriting-seo-and-geo.md` (`/marketing-seo`): Julian Shapiro's clarity formula + Grandma Rule, high-intent SEO clusters, honest `X vs Y` comparison pages, GEO (AI search visibility), and explicit EN + Arabic **Banned AI Slop** hygiene (`DRAFT_ONLY`).
+  - `skills/60-social-content-and-channel-playbooks.md` (`/marketing-content`): Platform-native playbooks (X, Reddit 90/10, `Show HN` Maker Comment, Product Hunt, Facebook/Reels/Shorts), zero-duplication delegation of personal LinkedIn rules to `skills/linkedin-growth.md`, EN/AR Banned AI Slop filter, and `<= 75`-word **Founder/Service Direct Outreach** for the first 20 users/clients (`DRAFT_ONLY` -> `APPROVE SEND`).
+  - `skills/61-marketing-publisher-and-analytics.md` (`/marketing-publish`): Visible-browser staging via `veycraft runtime` + `veycraft cdp` with Live DOM Read-Back Table, unconditional **`APPROVE PUBLISH` / `APPROVE SEND`** gate (`dry_run: true` default), UTM link builder, post-publish receipt verification, and `MIN_N = 5` campaign analytics (`logs/marketing/<slug>/campaigns.json`).
+  - Added full mirrors in `.agents/skills/*/SKILL.md`, `.agent/workflows/marketing-*.md`, and `commands/marketing-*.md`, updated `skills/REGISTRY.md`, `skills/skills-manifest.json`, `AGENTS.md` (`< 21 KB` preamble budget preserved), `GEMINI.md`, `ACCEPTANCE.md`, `docs/repository-audit.md`, `.github/workflows/validate-repo.yml`, and `evals/journeys/run-journeys.test.mjs` (Test 17).
+- **Package Hygiene Fix (`package.json` `pack:check`):** Anchored `^context\/` in `pack:check` so `.agents/skills/product-marketing-context/SKILL.md` is not false-flagged while preserving strict `context/` exclusion.
+
 ## [3.4.0] - 2026-12-07 — Universal Agent & Browser Capability System, Honest Visibility & Guided UX
 
 ### Added & Changed

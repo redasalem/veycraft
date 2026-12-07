@@ -1725,6 +1725,217 @@
         "every submitted bid verified via fresh `browser_snapshot` receipt and logged to `tracker/freelance-proposals.md`"
       ],
       "path": "skills/56-freelance-offer-radar-and-batch-bidder.md"
+    },
+    {
+      "name": "product-marketing-context",
+      "version": "1.0.0",
+      "category": "core",
+      "description": "Load when initializing a grounded marketing context for any product, SaaS, open-source project, freelance service, or personal brand (/marketing-init); inspects real codebase/URL/CV facts, applies April Dunford 5-step positioning, and saves logs/marketing/<slug>/product-context.md as the single source of truth for all marketing skills.",
+      "triggers": [
+        "/marketing-init",
+        "create product marketing context",
+        "define positioning and ICP for my project or service",
+        "initialize marketing dossier for product service or personal brand"
+      ],
+      "requires_mcp": [
+        "none"
+      ],
+      "optional_mcp": [
+        "playwright"
+      ],
+      "tags": [
+        "marketing",
+        "positioning",
+        "icp",
+        "product-context",
+        "cross-agent"
+      ],
+      "preconditions": [
+        "target project path, repository, live URL, service brief, or personal brand goal (no /setup gate required)",
+        "verified owner facts in `context/cv.md` when `entity_type` is `service` or `personal_brand`"
+      ],
+      "requires_skills": [
+        "privacy-pii-shield",
+        "meta-self-verification"
+      ],
+      "verification": [
+        "`entity_type` is explicitly classified as `product`, `service`, or `personal_brand` with matching cross-skill links",
+        "every claim, feature, metric, and proof point in `logs/marketing/<slug>/product-context.md` is grounded in inspected files or owner-confirmed answers (zero invented numbers or fake testimonials)",
+        "April Dunford 5-step positioning (Competitive Alternatives, Unique Attributes, Value, Best-Fit Customers, Market Category) is complete and plain-language",
+        "output file is saved strictly under gitignored `logs/marketing/<slug>/product-context.md` with zero leaked secrets or PII"
+      ],
+      "path": "skills/57-product-marketing-context.md"
+    },
+    {
+      "name": "growth-strategy-and-launch-planner",
+      "version": "1.0.0",
+      "category": "core",
+      "description": "Load when designing a focused marketing strategy, AARRR funnel diagnosis, channel selection, or 3-phase launch calendar for a product, service, or personal brand (/marketing-plan); reads logs/marketing/<slug>/product-context.md and outputs an actionable 4-week plan without overwhelming non-marketers.",
+      "triggers": [
+        "/marketing-plan",
+        "create a marketing strategy or launch plan",
+        "build a 4-week growth plan and channel roadmap",
+        "diagnose AARRR funnel and pick best marketing channels"
+      ],
+      "requires_mcp": [
+        "none"
+      ],
+      "optional_mcp": [
+        "none"
+      ],
+      "tags": [
+        "marketing",
+        "growth-strategy",
+        "launch-plan",
+        "aarrr",
+        "cross-agent"
+      ],
+      "preconditions": [
+        "grounded `logs/marketing/<slug>/product-context.md` (if missing, run `skills/57-product-marketing-context.md` first)",
+        "owner weekly time budget (hours/week) and budget ceiling (`$0` organic default unless stated)"
+      ],
+      "requires_skills": [
+        "product-marketing-context",
+        "privacy-pii-shield",
+        "meta-self-verification"
+      ],
+      "verification": [
+        "`logs/marketing/<slug>/product-context.md` was read before recommending any channel or tactic",
+        "AARRR bottleneck is diagnosed and channel plan is strictly constrained to 1 primary + 1 secondary channel for Weeks 1–4",
+        "3-Phase Launch Playbook (Pre-Launch, Launch Week, Post-Launch) and concrete 4-week calendar are saved to `logs/marketing/<slug>/growth-plan.md`",
+        "zero paid-ad spend, bulk spam automation, or unverified ROI promises are recommended"
+      ],
+      "path": "skills/58-growth-strategy-and-launch-planner.md"
+    },
+    {
+      "name": "copywriting-seo-and-geo",
+      "version": "1.0.0",
+      "category": "core",
+      "description": "Load when writing or auditing landing page copy, README conversion sections, service pages, high-intent SEO keywords, comparison pages (X vs Y), or GEO (AI search visibility) (/marketing-seo); applies Julian Shapiro's clarity formula and strict Banned AI Slop filters grounded in product-context.md.",
+      "triggers": [
+        "/marketing-seo",
+        "write or audit landing page copy and headlines",
+        "build SEO keyword clusters and comparison pages",
+        "optimize copy for GEO and AI search engines"
+      ],
+      "requires_mcp": [
+        "none"
+      ],
+      "optional_mcp": [
+        "playwright"
+      ],
+      "tags": [
+        "marketing",
+        "copywriting",
+        "seo",
+        "geo",
+        "conversion",
+        "cross-agent"
+      ],
+      "preconditions": [
+        "grounded `logs/marketing/<slug>/product-context.md` (if missing, run `skills/57-product-marketing-context.md` first)",
+        "optional existing landing page URL, README, or service copy to audit"
+      ],
+      "requires_skills": [
+        "product-marketing-context",
+        "privacy-pii-shield",
+        "meta-self-verification"
+      ],
+      "verification": [
+        "hero headline, subheadline, and CTA follow Julian Shapiro's clarity formula and pass the Grandma Rule without jargon",
+        "every claim, benchmark, and feature cites verified evidence from `logs/marketing/<slug>/product-context.md`",
+        "zero banned English AI slop clichés, zero stiff robotic Arabic translations, and zero prose em-dashes appear in any draft",
+        "SEO keyword clusters, comparison page outline, and GEO entity-clarity checklist are saved to `logs/marketing/<slug>/copy-seo-geo.md` (`DRAFT_ONLY`)"
+      ],
+      "path": "skills/59-copywriting-seo-and-geo.md"
+    },
+    {
+      "name": "social-content-and-channel-playbooks",
+      "version": "1.0.0",
+      "category": "core",
+      "description": "Load when generating platform-native social content (X, Reddit 90/10, Show HN, Product Hunt, Facebook/Reels/Shorts) or Founder/Service direct outreach for the first 20 users/clients (/marketing-content); delegates personal LinkedIn rules to skills/linkedin-growth.md, enforces Banned AI Slop hygiene, and stays strictly DRAFT_ONLY.",
+      "triggers": [
+        "/marketing-content",
+        "write social media posts threads or launch announcements",
+        "draft Show HN Product Hunt Reddit or X marketing content",
+        "write direct outreach messages for first 20 users or clients"
+      ],
+      "requires_mcp": [
+        "none"
+      ],
+      "optional_mcp": [
+        "none"
+      ],
+      "tags": [
+        "marketing",
+        "content-creation",
+        "social-media",
+        "outreach",
+        "launch-kit",
+        "cross-agent"
+      ],
+      "preconditions": [
+        "grounded `logs/marketing/<slug>/product-context.md` (if missing, run `skills/57-product-marketing-context.md` first)",
+        "target channel(s) and language (English, Arabic, or bilingual)"
+      ],
+      "requires_skills": [
+        "product-marketing-context",
+        "linkedin-growth",
+        "privacy-pii-shield",
+        "meta-self-verification"
+      ],
+      "verification": [
+        "personal LinkedIn channel requests delegate algorithm, format, and profile rules to `skills/linkedin-growth.md` with zero conflicting duplication",
+        "every post matches its platform's native culture (Reddit 90/10, Show HN Maker Comment, X no-link hook, Product Hunt kit)",
+        "zero banned English AI slop clichés, zero stiff Arabic translations, zero unverified claims, and zero prose em-dashes appear in any draft",
+        "Founder/Service Direct Outreach drafts stay `<= 75` words each, remain strictly `DRAFT_ONLY`, and require explicit `APPROVE SEND` before any message is sent"
+      ],
+      "path": "skills/60-social-content-and-channel-playbooks.md"
+    },
+    {
+      "name": "marketing-publisher-and-analytics",
+      "version": "1.0.0",
+      "category": "core",
+      "description": "Load when staging approved marketing posts in a visible browser (veycraft cdp / Playwright MCP) with Live DOM Read-Back and mandatory APPROVE PUBLISH gating, generating UTM tracking links, or logging and analyzing campaign outcomes in logs/marketing/<slug>/campaigns.json (/marketing-publish).",
+      "triggers": [
+        "/marketing-publish",
+        "publish approved marketing post in browser",
+        "generate UTM tracking links and log campaign results",
+        "review marketing campaign analytics"
+      ],
+      "requires_mcp": [
+        "none"
+      ],
+      "optional_mcp": [
+        "playwright"
+      ],
+      "tags": [
+        "marketing",
+        "browser-publishing",
+        "utm-tracking",
+        "analytics",
+        "approval-gate",
+        "cross-agent"
+      ],
+      "preconditions": [
+        "reviewed marketing draft(s) in `logs/marketing/<slug>/content-pack.md` (or user-provided final post text)",
+        "for live browser staging: `node ./bin/cli.mjs runtime --json` checked and authenticated visible browser session (`workspace/.chrome-profile/`)"
+      ],
+      "requires_skills": [
+        "product-marketing-context",
+        "privacy-pii-shield",
+        "condition-based-browser-waiting",
+        "circuit-breaker-and-antiban",
+        "prompt-injection-defense",
+        "meta-self-verification"
+      ],
+      "verification": [
+        "defaults strictly to `DRAFT_ONLY` and obeys `config/guardrails.yaml` (`dry_run: true` blocks every live Publish/Send click)",
+        "visible browser readiness (`veycraft runtime --json` + `confirm-visible`) and Live DOM Read-Back Table are verified before requesting `APPROVE PUBLISH` or `APPROVE SEND`",
+        "zero posts or messages are published automatically without explicit fresh human `APPROVE PUBLISH` / `APPROVE SEND` confirmation",
+        "post-publish live URL or confirmation status is verified via fresh browser snapshot and logged to `logs/marketing/<slug>/campaigns.json` with UTM parameters (`MIN_N = 5` for channel comparisons)"
+      ],
+      "path": "skills/61-marketing-publisher-and-analytics.md"
     }
   ]
 }

@@ -1,0 +1,2 @@
+Read `AGENTS.md` and `skills/REGISTRY.md` first.
+Follow `.agent/workflows/marketing-seo.md` and `skills/59-copywriting-seo-and-geo.md`. Load `logs/marketing/<slug>/product-context.md`, apply Julian Shapiro's clarity formula and the Grandma Rule, draft high-intent SEO keyword clusters, honest `X vs Y` comparisons, and GEO entity-clarity blocks with zero EN/AR Banned AI Slop, and save `DRAFT_ONLY` copy to `logs/marketing/<slug>/copy-seo-geo.md`.

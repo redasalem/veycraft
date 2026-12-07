@@ -4,11 +4,11 @@
 
 # Veycraft
 
-**أداة CLI محلية بصفر تبعيات وإطار عمل يضم 56 مهارة لوكلاء الذكاء الاصطناعي — تؤتمت تجهيز طلبات التوظيف بأمان داخل Chrome الحقيقي وتتوقف عند موافقة بشرية صريحة واحدة لكل طلب قبل أي إرسال نهائي.**
+**أداة CLI محلية بصفر تبعيات وإطار عمل يضم 61 مهارة لوكلاء الذكاء الاصطناعي — تؤتمت تجهيز طلبات التوظيف وخطط التسويق بأمان داخل Chrome الحقيقي وتتوقف عند موافقة بشرية صريحة قبل أي إرسال أو نشر نهائي.**
 
 [![npm version](https://img.shields.io/npm/v/veycraft?color=cb3837&logo=npm)](https://www.npmjs.com/package/veycraft)
 [![CI](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml/badge.svg?branch=main)](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml)
-[![Release v3.4.0](https://img.shields.io/badge/release-v3.4.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.4.0)
+[![Release v3.5.0](https://img.shields.io/badge/release-v3.5.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.5.0)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](package.json)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -58,7 +58,9 @@ npm install -g veycraft && veycraft init
 
 ### توليد ملفات PDF والتحقق منها
 - **محرك PDF أصيل بدون HTML أو متصفح (`bin/pdf-engine.mjs`, `bin/pdf-ttf.mjs`, `bin/pdf-bidi.mjs`, `bin/cv-tailor.mjs`):** يولّد السير الذاتية المخصصة والنسخة الأساسية مباشرةً من البيانات المهيكلة عبر عمليات رسم PDF متجهة مع تضمين خطوط مرخّصة بـ OFL-1.1 (`IBM Plex Sans Arabic` العادي والعريض مع جدول `/ToUnicode` لاستخراج النص)، وخوارزمية الاتجاه الثنائي UAX #9، وتشكيل وربط الحروف العربية (بما فيها لا المربوطة)، وروابط قابلة للنقر، والتحقق من ترتيب القراءة المنطقي ومنع القص والتداخل.
-- **فحص البنية والمصداقية:** يتحقق من ترويسة `%PDF-`/`%%EOF`، وأبعاد الصفحات، واستخراج النص، والروابط، وبصمة SHA-256، وخلو الملف من العناصر النائبة أو المهارات المختلقة؛ ولا يعدّل السيرة الأصلية ولا يرفع ملفات `resume.html`/`resume.md` اليدوية.
+- **فحص البنية والمصداقية:** يتحقق من ترويسة `%PDF-`/`%%EOF`، وأبعاد الصفحات، واستخراج النص، والروابط، وبصمة SHA-256، وخلو الملف من العناصر النائبة أو المهارات المختلقة؛ ولا يعدّل السيرة الأصلية ولا يولّد سيرًا ذاتية بصيغة HTML.
+- **محرك Word (`.docx`) أصيل بصفر تبعيات (`bin/docx-engine.mjs`):** يولّد ملفات `.docx` حقيقية مع فرض اتجاه من اليسار إلى اليمين (`LTR` / `en-US`) حتى تظهر السير الذاتية الإنجليزية منسّقة بدقة حتى على نسخ Microsoft Word العربية.
+- **حزمة التسويق المتكاملة (`skills/57`–`61` — `/marketing-init`، `/marketing-plan`، `/marketing-seo`، `/marketing-content`، `/marketing-publish`):** سياق منتج/خدمة/براند شخصي موثّق داخل `logs/marketing/<slug>/`، وخطة إطلاق 4 أسابيع بـ AARRR وقناتين فقط (`1+1`)، ونصوص Julian Shapiro وSEO/GEO مع فلتر منع كليشيهات AI (عربي/إنجليزي)، ومحتوى المنصات وتواصل أول 20 عميل (`<= 75` كلمة مع تفويض LinkedIn الشخصي إلى `skills/linkedin-growth.md`)، وتجهيز النشر في المتصفح المرئي تحت بوابة `APPROVE PUBLISH` وروابط UTM وتحليلات `MIN_N = 5`.
 
 ### إدارة جلسات Chrome و CDP ونظام Runtime الموحّد (`veycraft runtime`)
 - **محرك CDP محلي بصفر تبعيات (`bin/cdp-ops.mjs`):** يتصل حصريًا بالعنوان المحلي `127.0.0.1` عبر WebSocket المدمج في Node.js وملف تعريف معزول في `workspace/.chrome-profile/`.
