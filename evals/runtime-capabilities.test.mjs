@@ -4,7 +4,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import {
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const LOCAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CLI_PATH = [
+  process.env.JHO_CLI_PATH,
+  path.join(LOCAL_ROOT, 'bin', 'cli.mjs'),
+  path.join(os.homedir(), '.veycraft', 'bin', 'cli.mjs'),
+].find(p => p && fs.existsSync(p));
+assert.ok(CLI_PATH, 'Could not locate bin/cli.mjs');
+const BIN_DIR = path.dirname(CLI_PATH);
+const REPO_ROOT = path.resolve(BIN_DIR, '..');
+
+const {
   normalizeHostCapabilities,
   detectMachineCapabilities,
   evaluateBrowserSessionState,
@@ -17,9 +29,9 @@ import {
   writeVisibilityReceipt,
   readAndVerifyVisibilityReceipt,
   IMMUTABLE_SECURITY_INVARIANTS,
-} from '../bin/runtime-capabilities.mjs';
-import { runCdpCli, surfaceCdpWindow } from '../bin/cdp-ops.mjs';
-import { createMcpDispatcher, TOOL_DEFINITIONS } from '../bin/mcp-server.mjs';
+} = await import(pathToFileURL(path.join(BIN_DIR, 'runtime-capabilities.mjs')).href);
+const { runCdpCli, surfaceCdpWindow } = await import(pathToFileURL(path.join(BIN_DIR, 'cdp-ops.mjs')).href);
+const { createMcpDispatcher, TOOL_DEFINITIONS } = await import(pathToFileURL(path.join(BIN_DIR, 'mcp-server.mjs')).href);
 
 const FAKE_CHROME_WIN = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const FAKE_CHROME_MAC = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -31,7 +43,7 @@ const fakeProfile = (root) => ({
 });
 
 test('schemas/runtime-capabilities.schema.json is valid JSON Draft 2020-12', () => {
-  const raw = fs.readFileSync(path.join(process.cwd(), 'schemas', 'runtime-capabilities.schema.json'), 'utf8');
+  const raw = fs.readFileSync(path.join(REPO_ROOT, 'schemas', 'runtime-capabilities.schema.json'), 'utf8');
   const schema = JSON.parse(raw);
   assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
   assert.ok(schema.required.includes('host_capabilities'));
@@ -595,10 +607,8 @@ test('Phase 2: surfaceCdpWindow and cdp open/status report honest visibility evi
 });
 
 test('Phase 2: Real CLI subprocess `veycraft runtime --json` and `veycraft doctor --json` work end-to-end', () => {
-  const cliPath = path.join(process.cwd(), 'bin', 'cli.mjs');
-
-  const rtRun = spawnSync(process.execPath, [cliPath, 'runtime', '--no-probe', '--json'], {
-    cwd: process.cwd(),
+  const rtRun = spawnSync(process.execPath, [CLI_PATH, 'runtime', '--no-probe', '--json'], {
+    cwd: REPO_ROOT,
     encoding: 'utf8',
     timeout: 15000,
   });
@@ -610,8 +620,8 @@ test('Phase 2: Real CLI subprocess `veycraft runtime --json` and `veycraft docto
   assert.equal(validateCapabilityContract(rtJson).ok, true);
   assert.equal(validateUserGuidanceContract(rtJson.guidance).ok, true);
 
-  const docRun = spawnSync(process.execPath, [cliPath, 'doctor', '--json'], {
-    cwd: process.cwd(),
+  const docRun = spawnSync(process.execPath, [CLI_PATH, 'doctor', '--json'], {
+    cwd: REPO_ROOT,
     encoding: 'utf8',
     timeout: 15000,
   });
@@ -1081,7 +1091,7 @@ test('Phase 3: Full Cases A-G real guidance outputs (Arabic & English) across Wi
 });
 
 test('Phase 3: MCP preserves exact 8 tools & 3 resources while additively enriching veycraft_doctor and veycraft_career_next', async () => {
-  const dispatcher = createMcpDispatcher({ root: process.cwd(), source: process.cwd() });
+  const dispatcher = createMcpDispatcher({ root: REPO_ROOT, source: REPO_ROOT });
 
   // 1. Exact 8 tools unchanged
   const toolsRes = await dispatcher.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
@@ -1141,7 +1151,7 @@ test('Phase 3: MCP preserves exact 8 tools & 3 resources while additively enrich
 });
 
 test('Phase 3: AGENTS.md and core browser/routing skills align with Runtime Contract & contain zero stale conflicting rules', () => {
-  const root = process.cwd();
+  const root = REPO_ROOT;
   const agents = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
   const daily = fs.readFileSync(path.join(root, 'skills', '00-daily-run.md'), 'utf8');
   const discover = fs.readFileSync(path.join(root, 'skills', '02-discover-and-triage.md'), 'utf8');
