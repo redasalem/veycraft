@@ -2,13 +2,14 @@
 
 # Veycraft
 
-**Local-first, zero-dependency career & marketing operations CLI and 61-skill AI agent framework — automates safe job application preparation and marketing drafts in real Chrome and stops for explicit human approval before every submission or publish.**
+**Local-first, zero-dependency CLI and Glama Grade-A MCP server (61 skills): tailors native PDF and `.docx` CVs from verified facts, fills forms in local Chrome, and stops for explicit human approval before every submit or publish.**
 
 [![npm version](https://img.shields.io/npm/v/veycraft?color=cb3837&logo=npm)](https://www.npmjs.com/package/veycraft)
+[![Glama MCP Grade A](https://img.shields.io/badge/Glama_MCP-Grade_A_(4.5%2F5)-2ea44f)](https://glama.ai/mcp/servers/redasalem/veycraft)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![CI](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml/badge.svg?branch=main)](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml)
 [![Release v3.5.0](https://img.shields.io/badge/release-v3.5.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.5.0)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](package.json)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **Language:** **English** · **[العربية (RTL)](README.ar.md)**
@@ -17,10 +18,12 @@
 
 </div>
 
-Veycraft solves the two biggest failure modes of AI job-application tools: **fabricated resume claims** and **unsafe, unapproved submissions**. Built on pure Node.js (`0` runtime / `0` dev npm dependencies), it runs deterministic CV extraction, job matching, validated PDF tailoring, loopback Chrome CDP form filling, and live DOM read-back verification locally — then halts at a single consolidated review screen so you authorize each application explicitly before Submit.
+Most AI job-apply bots either invent skills on your resume or auto-submit broken forms behind your back. **Veycraft** runs locally on Node.js 22+ with **`0` runtime and `0` dev dependencies**, connects only to local Chrome (`127.0.0.1`), and is **human-in-the-loop by design**: it prepares tailored PDF/Word CVs, fills verified fields, reads back the live DOM, and halts at one review screen until you approve.
 
 ```bash
-npm install -g veycraft && veycraft init
+# Try in < 60 seconds (no personal data required):
+npx veycraft doctor                    # Inspect environment & runtime readiness
+npm install -g veycraft && veycraft init   # Initialize local workspace, then run /demo in your AI IDE
 ```
 
 <p align="center">

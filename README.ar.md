@@ -4,13 +4,14 @@
 
 # Veycraft
 
-**أداة CLI محلية بصفر تبعيات وإطار عمل يضم 61 مهارة لوكلاء الذكاء الاصطناعي — تؤتمت تجهيز طلبات التوظيف وخطط التسويق بأمان داخل Chrome الحقيقي وتتوقف عند موافقة بشرية صريحة قبل أي إرسال أو نشر نهائي.**
+**أداة CLI محلية بصفر تبعيات وخادم MCP بتقييم A على Glama (61 مهارة): تجهّز سيرًا ذاتية بصيغة PDF و`.docx` من حقائق مؤكدة فقط، وتعبّئ النماذج داخل Chrome المحلي، وتتوقف عند موافقة بشرية صريحة قبل أي إرسال أو نشر.**
 
 [![npm version](https://img.shields.io/npm/v/veycraft?color=cb3837&logo=npm)](https://www.npmjs.com/package/veycraft)
+[![Glama MCP Grade A](https://img.shields.io/badge/Glama_MCP-Grade_A_(4.5%2F5)-2ea44f)](https://glama.ai/mcp/servers/redasalem/veycraft)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![CI](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml/badge.svg?branch=main)](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml)
 [![Release v3.5.0](https://img.shields.io/badge/release-v3.5.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.5.0)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](package.json)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **اللغة:** **العربية (RTL)** · **[English](README.md)**
@@ -19,12 +20,14 @@
 
 </div>
 
-يعالج Veycraft أكبر مشكلتين في أدوات التقديم بالذكاء الاصطناعي: **اختلاق الخبرات والمهارات في السيرة الذاتية**، و**الإرسال التلقائي غير المعتمد**. مبني بالكامل على Node.js القياسي (`0` تبعيات تشغيل / `0` تبعيات تطوير)، فينفّذ محليًا استخراج السيرة الذاتية، والمطابقة، وتوليد ملفات PDF موثّقة، وتعبئة النماذج عبر Chrome CDP على `127.0.0.1`، والتحقق الحي من DOM — ثم يتوقف عند شاشة مراجعة موحّدة واحدة لطلب موافقتك الصريحة على كل وظيفة قبل الإرسال.
+أغلب أدوات التقديم بالذكاء الاصطناعي إما تختلق مهارات غير حقيقية في سيرتك الذاتية أو ترسل طلبات عشوائية دون إذنك. يعمل **Veycraft** محليًا على Node.js 22+ بـ **`0` تبعيات تشغيل و`0` تبعيات تطوير**، ويتصل فقط بـ Chrome المحلي (`127.0.0.1`)، ومصمَّم بقاعدة **الإنسان في الحلقة كضمان أمان أساسي (Human-in-the-loop by design)**: يجهّز ملفات PDF/Word المخصصة ويقرأ الحقول الحية من DOM، ثم يتوقف عند شاشة مراجعة واحدة حتى تمنحه الموافقة الصريحة.
 
 <div dir="ltr" align="left">
 
 ```bash
-npm install -g veycraft && veycraft init
+# جرّبه في أقل من 60 ثانية (بدون أي بيانات شخصية):
+npx veycraft doctor                        # فحص الجاهزية والبيئة محليًا
+npm install -g veycraft && veycraft init   # تهيئة المساحة ثم تشغيل /demo داخل أداة الـ AI
 ```
 
 </div>
