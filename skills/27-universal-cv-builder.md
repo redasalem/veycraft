@@ -66,7 +66,7 @@ Apply all non-negotiable gates from `skills/03-tailor-resume-and-verify.md`:
 1. **Bullet Engineering & Proof Density:** Start every bullet with a strong plain action verb (`Built`, `Managed`, `Reduced`, `Designed`, `Closed`, `Audited`, `Coordinated`). Ban passive openers (`Responsible for`, `Duties included`, `Helped with`, `Worked on`). Keep bullets concise (`<= 160` characters, 1–2 lines).
 2. **Zero Hallucination & Anti-AI Slop:** Zero unverified `%`, `$`, multipliers, dates, titles, or tools. Zero banned AI clichés and zero prose em-dashes (`—`).
 3. **Genuine Native PDF Rendering (Zero HTML / Zero Browser):**
-   - Render `resume.pdf` directly from the confirmed structured draft via `bin/pdf-engine.mjs` (`generateAndValidateResumePdfSync`).
+   - Render `resume.pdf` directly from the confirmed structured draft via `bin/pdf-engine.mjs` (`generateAndValidateResumePdfSync`). When the user requests Word format, render a genuine OOXML `resume.docx` via `bin/docx-engine.mjs` (`generateAndValidateResumeDocxSync`, with explicit LTR direction for English CVs — never HTML or fake `.docx`).
    - Enforces single-column A4 vector layout, bundled OFL-1.1 embedded fonts (`IBM Plex Sans Arabic`), exact glyph width wrapping, UAX #9 BiDi + Arabic shaping, clickable `/URI` link annotations, zero tables/sidebars/graphic-only text, and clean 1-page (`< 8` yrs) or balanced 2-page (`>= 8` yrs) pagination without orphan headings.
 4. **Persistent Deliverables & Extracted-Text Verification (`skills/meta-self-verification.md`):**
    - Save inside `logs/resumes/cv-<person-slug>/`:

@@ -236,6 +236,7 @@ jobs:
           node --check bin/pdf-bidi.mjs
           node --check bin/pdf-ttf.mjs
           node --check bin/pdf-engine.mjs
+          node --check bin/docx-engine.mjs
           node --check bin/cv-intelligence.mjs
           node --check bin/cv-tailor.mjs
           node --check bin/guided-fill.mjs
