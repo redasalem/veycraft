@@ -3935,3 +3935,77 @@ test('25. Phase 2 Real Chrome WebSocket Reconnection: mid-session interrupt, bou
     }
   });
 });
+
+test('Marketing & Social CDP Support: image accept validation (.png/.jpg/.jpeg/.webp) and textarea/contenteditable non-combobox fill', async () => {
+  // 1. Image MIME/extension acceptance on X/LinkedIn file inputs
+  assert.equal(isFileAcceptedByAcceptAttr('image/jpeg,image/png,image/webp', 'x-banner.png'), true);
+  assert.equal(isFileAcceptedByAcceptAttr('image/jpeg,image/png,image/webp', 'x-avatar.jpg'), true);
+  assert.equal(isFileAcceptedByAcceptAttr('image/jpeg,image/png,image/webp', 'cover.jpeg'), true);
+  assert.equal(isFileAcceptedByAcceptAttr('image/jpeg,image/png,image/webp', 'hero.webp'), true);
+  assert.equal(isFileAcceptedByAcceptAttr('image/*', 'x-banner.png'), true);
+  assert.equal(isFileAcceptedByAcceptAttr('image/*', 'x-avatar.webp'), true);
+  assert.equal(isFileAcceptedByAcceptAttr('image/jpeg,image/png,image/webp', 'resume.pdf'), false);
+  assert.equal(isFileAcceptedByAcceptAttr('image/jpeg,image/png,image/webp', 'notes.txt'), false);
+  assert.equal(isFileAcceptedByAcceptAttr('.pdf,.docx', 'resume.pdf'), true);
+
+  // 2. <textarea> and [contenteditable="true"] with aria-autocomplete must NOT fail as strict dropdown comboboxes
+  for (const scenario of [
+    {
+      selector: 'textarea[name="description"]',
+      tag: 'textarea',
+      type: 'textarea',
+      is_contenteditable: false,
+      value: 'Building Veycraft: local-first CLI + MCP.',
+    },
+    {
+      selector: 'div[contenteditable="true"][role="textbox"]',
+      tag: 'div',
+      type: 'contenteditable',
+      is_contenteditable: true,
+      value: 'Tweet 1 without external links.',
+    },
+  ]) {
+    let insertedText = '';
+    const mockClient = {
+      async send(method, params) {
+        if (method === 'Runtime.evaluate') {
+          const expr = String(params?.expression || '');
+          if (expr.includes('__cdpInspectFill')) {
+            return {
+              result: {
+                value: {
+                  ok: true,
+                  __cdpInspectFill: true,
+                  selector: scenario.selector,
+                  tag: scenario.tag,
+                  type: scenario.type,
+                  role: 'combobox',
+                  in_form: true,
+                  is_combobox: true, // Even if reported true, textarea/contenteditable must bypass strict dropdown
+                  is_contenteditable: scenario.is_contenteditable,
+                  checked: false,
+                  resolved_via_label: false,
+                  has_coords: true,
+                  x: 120,
+                  y: 80,
+                },
+              },
+            };
+          }
+          // Read-back probe after Input.insertText
+          return { result: { value: { found: true, value: insertedText } } };
+        }
+        if (method === 'Input.insertText') {
+          insertedText = String(params?.text || '');
+          return {};
+        }
+        return {};
+      },
+    };
+
+    const res = await fillCdpSelector(mockClient, scenario.selector, scenario.value, { timeoutMs: 2000 });
+    assert.equal(res.ok, true, `Expected ${scenario.selector} to fill cleanly, got: ${JSON.stringify(res)}`);
+    assert.equal(res.method, 'cdp_insert_text');
+    assert.equal(res.read_back_value, scenario.value);
+  }
+});

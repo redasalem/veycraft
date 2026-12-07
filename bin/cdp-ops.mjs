@@ -480,6 +480,9 @@ export function isFileAcceptedByAcceptAttr(acceptAttr, filename) {
     if (ext && token === ext) return true;
     if (ext === '.pdf' && (token === 'application/pdf' || token === 'application/*' || token === 'pdf')) return true;
     if ((ext === '.docx' || ext === '.doc') && (token === 'application/msword' || token === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || token === 'application/*')) return true;
+    if (ext === '.png' && (token === 'image/png' || token === 'image/*')) return true;
+    if ((ext === '.jpg' || ext === '.jpeg') && (token === 'image/jpeg' || token === 'image/jpg' || token === 'image/*')) return true;
+    if (ext === '.webp' && (token === 'image/webp' || token === 'image/*')) return true;
   }
   return false;
 }
@@ -2772,7 +2775,8 @@ function buildInspectTargetForFillExpression(selector) {
     const hasCoords = rect.width > 0 && rect.height > 0;
     const hasAutoComplete = Boolean(el.getAttribute?.('aria-autocomplete'));
     const hasExpandedControls = Boolean(el.getAttribute?.('aria-controls')) && el.getAttribute?.('aria-expanded') !== null;
-    const isCombobox = role === 'combobox' || hasAutoComplete || hasExpandedControls;
+    const isRichOrMultilineText = tag === 'textarea' || isContentEditable;
+    const isCombobox = !isRichOrMultilineText && (role === 'combobox' || hasAutoComplete || hasExpandedControls);
     const formEl = typeof el.closest === 'function' ? el.closest('form') : null;
     return {
       ok: true,
@@ -4103,7 +4107,9 @@ export async function fillCdpSelector(client, selector, value, {
   }
 
   // 2.5. Combobox / Typeahead (role="combobox", aria-autocomplete, React-Select, LinkedIn Location/Skills)
-  const isCombobox = Boolean(combobox || info.is_combobox);
+  // Exclude <textarea> and [contenteditable="true"] (e.g. X Bio & post composers with @mention aria-autocomplete)
+  // unless --combobox was explicitly requested by the caller.
+  const isCombobox = Boolean(combobox || (!info.is_contenteditable && info.tag !== 'textarea' && info.is_combobox));
   if (isCombobox && info.has_coords && Number.isFinite(info.x) && Number.isFinite(info.y)) {
     try {
       await dispatchTrustedMouseClick(client, info.x, info.y, { timeoutMs: Math.min(timeoutMs, 5000) });
