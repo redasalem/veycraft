@@ -78,6 +78,59 @@ const RESOURCE_TEMPLATES = Object.freeze([
   },
 ]);
 
+export const PROMPT_ALLOWLIST = Object.freeze([
+  {
+    name: 'demo',
+    title: 'Veycraft 15s Offline Sandbox Demo',
+    description: 'Run the zero-risk offline sandbox simulation using examples/sandbox-demo/ without personal data or browser login.',
+    workflowRelPath: '.agent/workflows/demo.md',
+    arguments: [],
+  },
+  {
+    name: 'quick-tailor',
+    title: 'Fast-Start Single CV & JD Tailoring',
+    description: 'Tailor one real CV against a single job description with verified facts and native PDF output.',
+    workflowRelPath: '.agent/workflows/quick-tailor.md',
+    arguments: [
+      { name: 'role_or_url', description: 'Optional target job title or HTTPS posting URL.', required: false },
+    ],
+  },
+  {
+    name: 'daily-run',
+    title: 'Full Approval-Gated Daily Job Run',
+    description: 'Execute readiness gates, job discovery/triage, CV tailoring, and non-submitting staging up to human APPROVE.',
+    workflowRelPath: '.agent/workflows/daily-run.md',
+    arguments: [],
+  },
+  {
+    name: 'tailor-cv',
+    title: 'Truthful ATS Resume Tailoring',
+    description: 'Tailor an ATS-ready resume PDF/DOCX for a single job URL or pasted JD with zero fabricated metrics.',
+    workflowRelPath: '.agent/workflows/tailor-cv.md',
+    arguments: [
+      { name: 'url', description: 'Optional HTTPS job posting URL.', required: false },
+    ],
+  },
+  {
+    name: 'marketing-init',
+    title: 'Product/Service/Personal Marketing Context Init',
+    description: 'Initialize a Dunford 5-step grounded product-context.md under logs/marketing/<slug>/.',
+    workflowRelPath: '.agent/workflows/marketing-init.md',
+    arguments: [
+      { name: 'entity', description: 'Optional product, service, or personal brand slug/name.', required: false },
+    ],
+  },
+  {
+    name: 'setup',
+    title: 'Workspace Onboarding & Readiness Audit',
+    description: 'Initialize or audit context/cv.md, preferences.yaml, legal/comp answers, and Playwright/CDP session.',
+    workflowRelPath: '.agent/workflows/setup.md',
+    arguments: [],
+  },
+]);
+
+const PROMPT_MAP = new Map(PROMPT_ALLOWLIST.map((p) => [p.name, p]));
+
 export const TOOL_DEFINITIONS = Object.freeze([
   {
     name: 'veycraft_doctor',
@@ -131,7 +184,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   {
     name: 'veycraft_audit',
     title: 'Veycraft CV Hygiene Audit',
-    description: 'Score an existing or baseline CV file (.md, .txt, .html, .htm, .docx) inside the workspace for AI cliches, prose em-dashes, quantified impact metrics, length, placeholders, and PII/secret leaks. Use for initial CV quality audits before tailoring. Do NOT use to verify tailored per-job deliverables against a ground-truth facts file (use veycraft_verify instead).',
+    description: 'Score an existing or baseline CV file (.md, .txt, .html, .htm, .docx, .pdf) inside the workspace for AI cliches, prose em-dashes, quantified impact metrics, length, placeholders, and PII/secret leaks. Use for initial CV quality audits before tailoring. Do NOT use to verify tailored per-job deliverables against a ground-truth facts file (use veycraft_verify instead).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -154,7 +207,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   {
     name: 'veycraft_verify',
     title: 'Veycraft Tailored Artifact Verifier',
-    description: 'Verify tailored CV/application output artifacts (.html, .txt, .md, .docx) or output folders inside the workspace for unrendered {{placeholders}}, banned cliches, and fabricated metrics or forbidden skills against an optional facts_path file. Use after tailoring a deliverable before review or submission. Do NOT use for general baseline CV scoring (use veycraft_audit instead).',
+    description: 'Verify tailored CV/application output artifacts (.pdf, .docx, .html, .txt, .md) or output folders inside the workspace for unrendered {{placeholders}}, banned cliches, and fabricated metrics or forbidden skills against an optional facts_path file. Use after tailoring a deliverable before review or submission. Do NOT use for general baseline CV scoring (use veycraft_audit instead).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -540,6 +593,52 @@ export function createMcpDispatcher({
     throw new JsonRpcError(JSON_RPC_ERRORS.INVALID_PARAMS, `Disallowed or unknown resource URI: "${uri}".`);
   }
 
+  function resolveAllowlistedPrompt(name, promptArgs) {
+    if (typeof name !== 'string' || name.length === 0) {
+      throw new JsonRpcError(JSON_RPC_ERRORS.INVALID_PARAMS, 'prompts/get requires a non-empty string params.name.');
+    }
+    if (name.includes('..') || name.includes('/') || name.includes('\\') || name.includes('%')) {
+      throw new JsonRpcError(JSON_RPC_ERRORS.INVALID_PARAMS, `Invalid prompt name: "${name}".`);
+    }
+    const spec = PROMPT_MAP.get(name);
+    if (!spec) {
+      throw new JsonRpcError(JSON_RPC_ERRORS.INVALID_PARAMS, `Unknown or non-allowlisted prompt: "${name}".`);
+    }
+    let argPairs = [];
+    if (promptArgs !== undefined && promptArgs !== null) {
+      if (!isObj(promptArgs)) {
+        throw new JsonRpcError(JSON_RPC_ERRORS.INVALID_PARAMS, 'prompts/get params.arguments must be an object.');
+      }
+      const allowedArgNames = new Set((spec.arguments || []).map((a) => a.name));
+      for (const [k, v] of Object.entries(promptArgs)) {
+        if (!allowedArgNames.has(k)) {
+          throw new JsonRpcError(JSON_RPC_ERRORS.INVALID_PARAMS, `Unknown prompt argument "${k}" for "${name}".`);
+        }
+        if (typeof v !== 'string' || v.length > 500) {
+          throw new JsonRpcError(JSON_RPC_ERRORS.INVALID_PARAMS, `Prompt argument "${k}" must be a string <= 500 chars.`);
+        }
+        argPairs.push(`${k}: ${v}`);
+      }
+    }
+    const text = resolveStaticRepoFile(spec.workflowRelPath, {
+      root: workspaceRoot,
+      source: packageSource,
+    });
+    const fullText = argPairs.length > 0 ? `${text}\n\n---\nContext arguments:\n${argPairs.join('\n')}\n` : text;
+    return {
+      description: spec.description,
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: fullText,
+          },
+        },
+      ],
+    };
+  }
+
   function formatErrorResponse(id, err) {
     const code = err instanceof JsonRpcError ? err.code : JSON_RPC_ERRORS.INTERNAL_ERROR;
     const message = err && err.message ? String(err.message) : 'Internal MCP server error.';
@@ -595,6 +694,7 @@ export function createMcpDispatcher({
               capabilities: {
                 tools: { listChanged: false },
                 resources: { subscribe: false, listChanged: false },
+                prompts: { listChanged: false },
               },
               serverInfo: {
                 name: 'veycraft',
@@ -669,6 +769,26 @@ export function createMcpDispatcher({
           }
           const resourceResult = readAllowlistedResource(msg.params.uri);
           return { jsonrpc: '2.0', id: msg.id, result: resourceResult };
+        }
+        case 'prompts/list':
+          return {
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: {
+              prompts: PROMPT_ALLOWLIST.map(({ name, title, description, arguments: promptArguments }) => ({
+                name,
+                title,
+                description,
+                arguments: promptArguments,
+              })),
+            },
+          };
+        case 'prompts/get': {
+          if (!isObj(msg.params)) {
+            throw new JsonRpcError(JSON_RPC_ERRORS.INVALID_PARAMS, 'prompts/get requires params.');
+          }
+          const promptResult = resolveAllowlistedPrompt(msg.params.name, msg.params.arguments);
+          return { jsonrpc: '2.0', id: msg.id, result: promptResult };
         }
         default:
           throw new JsonRpcError(JSON_RPC_ERRORS.METHOD_NOT_FOUND, `Method not found: "${msg.method}".`);

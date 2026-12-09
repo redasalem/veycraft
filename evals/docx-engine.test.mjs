@@ -15,7 +15,7 @@ const CLI_PATH = [
 assert.ok(CLI_PATH, 'Could not locate bin/cli.mjs');
 const BIN_DIR = path.dirname(CLI_PATH);
 
-const { buildResumeDocxBuffer, generateAndValidateResumeDocxSync } = await import(
+const { buildResumeDocxBuffer, generateAndValidateResumeDocxSync, validateResumeDocxBuffer, readDocxZipEntries } = await import(
   pathToFileURL(path.join(BIN_DIR, 'docx-engine.mjs')).href
 );
 const { auditCvFile } = await import(
@@ -103,6 +103,78 @@ test('docx-engine writes validated .docx to disk and passes Veycraft auditCvFile
     assert.equal(audit.cliches_found.length, 0);
     assert.equal(audit.em_dash_count, 0);
     assert.ok(audit.total_score >= 60);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('docx-engine emits clickable external hyperlinks with valid relationships', () => {
+  const draft = {
+    ...SAMPLE_DRAFT,
+    header: {
+      ...SAMPLE_DRAFT.header,
+      links: [
+        { label: 'linkedin.com/in/example', url: 'https://www.linkedin.com/in/example' },
+        'github.com/example',
+      ],
+    },
+    projects: [{ name: 'OpenTool CLI', tech: 'Node.js', url: 'https://github.com/example/opentool', bullets: ['Shipped CLI.'] }],
+  };
+  const buf = buildResumeDocxBuffer(draft);
+  const docXml = extractZipEntryText(buf, 'word/document.xml');
+  const relsXml = extractZipEntryText(buf, 'word/_rels/document.xml.rels');
+  assert.ok(docXml.includes('xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'));
+  assert.ok(/<w:hyperlink r:id="rIdLink\d+"/.test(docXml));
+  assert.ok(relsXml.includes('TargetMode="External"'));
+  assert.ok(relsXml.includes('https://www.linkedin.com/in/example'));
+  assert.ok(relsXml.includes('https://github.com/example'));
+
+  const v = validateResumeDocxBuffer(buf, {
+    name: 'Test Candidate',
+    email: 'candidate@example.com',
+    links: ['https://www.linkedin.com/in/example', 'https://github.com/example/opentool'],
+  });
+  assert.equal(v.ok, true, v.errors.join('; '));
+  assert.ok(v.hyperlinks.length >= 3);
+});
+
+test('docx validator round-trips ZIP with CRC checks and rejects placeholders, RTL drift, and missing contacts', () => {
+  const okBuf = buildResumeDocxBuffer(SAMPLE_DRAFT);
+  const entries = readDocxZipEntries(okBuf);
+  assert.ok(entries.has('word/document.xml'));
+
+  const placeholder = buildResumeDocxBuffer({ ...SAMPLE_DRAFT, summary: 'Engineer {{CANDIDATE_NAME}} summary.' });
+  const pRes = validateResumeDocxBuffer(placeholder);
+  assert.equal(pRes.ok, false);
+  assert.ok(pRes.errors.some(e => /placeholder/i.test(e)));
+
+  const rtlBuf = buildResumeDocxBuffer({ ...SAMPLE_DRAFT, direction: 'rtl' });
+  const rtlAsLtr = validateResumeDocxBuffer(rtlBuf, { direction: 'ltr' });
+  assert.equal(rtlAsLtr.ok, false);
+  assert.ok(rtlAsLtr.errors.some(e => /RTL/i.test(e)));
+
+  const missing = validateResumeDocxBuffer(okBuf, { email: 'other@example.com' });
+  assert.equal(missing.ok, false);
+
+  const corrupt = Buffer.from(okBuf);
+  corrupt[60] ^= 0xff;
+  const cRes = validateResumeDocxBuffer(corrupt);
+  assert.equal(cRes.ok, false);
+
+  assert.equal(validateResumeDocxBuffer(Buffer.from('not a zip at all, definitely not')).ok, false);
+});
+
+test('generateAndValidateResumeDocxSync fails closed on unrendered placeholders', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'veycraft-docx-bad-'));
+  try {
+    const res = generateAndValidateResumeDocxSync({
+      draft: { ...SAMPLE_DRAFT, summary: 'Hello {{X}}' },
+      docxPath: path.join(tmpDir, 'bad.docx'),
+      boundary: tmpDir,
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.state, 'docx_validation_failed');
+    assert.equal(fs.existsSync(path.join(tmpDir, 'bad.docx')), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

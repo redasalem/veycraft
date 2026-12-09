@@ -105,10 +105,27 @@ function escapeXml(val) {
     .replace(/'/g, '&apos;');
 }
 
+function normalizeHyperlinkUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (/^https?:\/\//i.test(s)) return s;
+  if (/^mailto:/i.test(s)) return s;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i.test(s)) return `https://${s}`;
+  return null;
+}
+
 export function buildResumeDocxBuffer(draft = {}) {
   if (!isObj(draft)) {
     throw new Error('buildResumeDocxBuffer requires a structured draft object.');
   }
+  const hyperlinkRels = [];
+  const relIdFor = (url) => {
+    const existing = hyperlinkRels.find(r => r.url === url);
+    if (existing) return existing.id;
+    const id = `rIdLink${hyperlinkRels.length + 1}`;
+    hyperlinkRels.push({ id, url });
+    return id;
+  };
   const isRtl = String(draft.direction || '').toLowerCase() === 'rtl' || String(draft.language || '').toLowerCase() === 'ar';
   const bidiVal = isRtl ? '1' : '0';
   const alignVal = isRtl ? 'right' : 'left';
@@ -146,6 +163,13 @@ export function buildResumeDocxBuffer(draft = {}) {
     );
   };
 
+  const linkRun = (label, url, opts = {}) => {
+    const href = normalizeHyperlinkUrl(url);
+    if (!href) return run(label, opts);
+    const rid = relIdFor(href);
+    return `<w:hyperlink r:id="${rid}" w:history="1">${run(label, { ...opts, color: '1D4ED8' })}</w:hyperlink>`;
+  };
+
   const section = (title) => para(run(title, { bold: true, size: 22, color: '0F172A' }), { before: 140, after: 55, borderBottom: true });
   const bullet = (text) => para(run(`- ${text}`, { size: 19 }), { after: 35, indentLeft: 240 });
 
@@ -153,16 +177,23 @@ export function buildResumeDocxBuffer(draft = {}) {
   const name = String(header.name || draft.full_name || '').trim();
   const headline = String(header.headline || draft.headline || '').trim();
   const links = Array.isArray(header.links) ? header.links : (Array.isArray(draft.links) ? draft.links : []);
-  const linkLabels = links.map(l => (typeof l === 'string' ? l : (l?.label || l?.url || ''))).filter(Boolean);
-  const contactParts = [
-    header.contact_line || [draft.email, draft.phone, draft.location].filter(Boolean).join(' | '),
-    ...linkLabels,
-  ].filter(Boolean);
+  const linkItems = links
+    .map(l => (typeof l === 'string' ? { label: l, url: l } : { label: l?.label || l?.url || '', url: l?.url || l?.label || '' }))
+    .filter(l => l.label);
+  const contactLine = header.contact_line || [draft.email, draft.phone, draft.location].filter(Boolean).join(' | ');
 
   const paragraphs = [];
   if (name) paragraphs.push(para(run(name.toUpperCase(), { bold: true, size: 32, color: '0F172A' }), { after: 25 }));
   if (headline) paragraphs.push(para(run(headline, { bold: true, size: 20, color: '334155' }), { after: 35 }));
-  if (contactParts.length) paragraphs.push(para(run(contactParts.join(' | '), { size: 18, color: '475569' }), { after: 70 }));
+  if (contactLine || linkItems.length) {
+    const pieces = [];
+    if (contactLine) pieces.push(run(contactLine, { size: 18, color: '475569' }));
+    for (const li of linkItems) {
+      if (pieces.length) pieces.push(run(' | ', { size: 18, color: '475569' }));
+      pieces.push(linkRun(li.label, li.url, { size: 18, color: '475569' }));
+    }
+    paragraphs.push(para(pieces.join(''), { after: 70 }));
+  }
 
   if (draft.summary) {
     paragraphs.push(section(isRtl ? 'الملخص المهني' : 'SUMMARY'));
@@ -200,9 +231,10 @@ export function buildResumeDocxBuffer(draft = {}) {
     paragraphs.push(section(isRtl ? 'المشاريع الرئيسية' : 'KEY PROJECTS'));
     draft.projects.forEach((proj, idx) => {
       if (!isObj(proj)) return;
-      const meta = [proj.tech, proj.url].filter(Boolean).join(' | ');
+      const techPart = proj.tech ? run(` | ${proj.tech}`, { size: 18, color: '475569' }) : '';
+      const urlPart = proj.url ? run(' | ', { size: 18, color: '475569' }) + linkRun(proj.url, proj.url, { size: 18, color: '475569' }) : '';
       paragraphs.push(para(
-        run(proj.name || 'Project', { bold: true, size: 20 }) + (meta ? run(` | ${meta}`, { size: 18, color: '475569' }) : ''),
+        run(proj.name || 'Project', { bold: true, size: 20 }) + techPart + urlPart,
         { before: idx === 0 ? 0 : 65, after: 30 },
       ));
       for (const b of (Array.isArray(proj.bullets) ? proj.bullets : [])) {
@@ -245,7 +277,7 @@ export function buildResumeDocxBuffer(draft = {}) {
 
   const documentXml =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     `<w:body>${paragraphs.join('')}` +
     `<w:sectPr><w:bidi w:val="${bidiVal}"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>` +
     '</w:body></w:document>';
@@ -287,6 +319,7 @@ export function buildResumeDocxBuffer(draft = {}) {
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
     '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' +
+    hyperlinkRels.map(r => `<Relationship Id="${r.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escapeXml(r.url)}" TargetMode="External"/>`).join('') +
     '</Relationships>';
 
   return buildOoxmlZip([
@@ -299,10 +332,112 @@ export function buildResumeDocxBuffer(draft = {}) {
   ]);
 }
 
+const DOCX_VALIDATE_MAX_BYTES = 10 * 1024 * 1024;
+const DOCX_VALIDATE_MAX_ENTRY_BYTES = 20 * 1024 * 1024;
+
+export function readDocxZipEntries(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 22) throw new Error('Invalid DOCX buffer.');
+  if (buf.length > DOCX_VALIDATE_MAX_BYTES) throw new Error('DOCX exceeds validation size limit.');
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('DOCX ZIP end-of-central-directory not found.');
+  const count = buf.readUInt16LE(eocd + 10);
+  let cd = buf.readUInt32LE(eocd + 16);
+  const entries = new Map();
+  for (let n = 0; n < count; n++) {
+    if (cd + 46 > buf.length || buf.readUInt32LE(cd) !== 0x02014b50) throw new Error('Corrupt DOCX central directory.');
+    const method = buf.readUInt16LE(cd + 10);
+    const compSize = buf.readUInt32LE(cd + 20);
+    const rawSize = buf.readUInt32LE(cd + 24);
+    const nameLen = buf.readUInt16LE(cd + 28);
+    const extraLen = buf.readUInt16LE(cd + 30);
+    const commentLen = buf.readUInt16LE(cd + 32);
+    const localOff = buf.readUInt32LE(cd + 42);
+    const name = buf.subarray(cd + 46, cd + 46 + nameLen).toString('utf8');
+    if (name.includes('..') || name.startsWith('/') || name.includes('\\')) throw new Error(`Unsafe DOCX entry name: ${name}`);
+    if (rawSize > DOCX_VALIDATE_MAX_ENTRY_BYTES) throw new Error(`DOCX entry too large: ${name}`);
+    if (localOff + 30 > buf.length || buf.readUInt32LE(localOff) !== 0x04034b50) throw new Error('Corrupt DOCX local header.');
+    const lNameLen = buf.readUInt16LE(localOff + 26);
+    const lExtraLen = buf.readUInt16LE(localOff + 28);
+    const start = localOff + 30 + lNameLen + lExtraLen;
+    const comp = buf.subarray(start, start + compSize);
+    let data;
+    if (method === 0) data = comp;
+    else if (method === 8) data = zlib.inflateRawSync(comp, { maxOutputLength: DOCX_VALIDATE_MAX_ENTRY_BYTES });
+    else throw new Error(`Unsupported DOCX compression method ${method} for ${name}`);
+    if (crc32(data) !== buf.readUInt32LE(cd + 16)) throw new Error(`DOCX CRC mismatch for ${name}`);
+    entries.set(name, data);
+    cd += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+function xmlToPlainText(xml) {
+  return String(xml)
+    .replace(/<w:tab\/>/g, '\t')
+    .replace(/<\/w:p>/g, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+}
+
+export function validateResumeDocxBuffer(buf, expected = {}) {
+  const errors = [];
+  const warnings = [];
+  let entries;
+  try {
+    entries = readDocxZipEntries(buf);
+  } catch (err) {
+    return { ok: false, errors: [err.message], warnings, hyperlinks: [], text: '' };
+  }
+  for (const req of ['[Content_Types].xml', '_rels/.rels', 'word/document.xml', 'word/_rels/document.xml.rels']) {
+    if (!entries.has(req)) errors.push(`Missing required OOXML part: ${req}`);
+  }
+  const docXml = entries.get('word/document.xml')?.toString('utf8') || '';
+  const relsXml = entries.get('word/_rels/document.xml.rels')?.toString('utf8') || '';
+  if (/<html|<body|<script/i.test(docXml)) errors.push('document.xml contains HTML/script markup.');
+  if (/<!DOCTYPE|<!ENTITY/i.test(docXml + relsXml)) errors.push('DOCX contains DOCTYPE/ENTITY declarations.');
+  const text = xmlToPlainText(docXml);
+  if (/\{\{[^}]*\}\}/.test(text)) errors.push('Unrendered {{placeholder}} found in DOCX text.');
+  const expectRtl = String(expected.direction || '').toLowerCase() === 'rtl';
+  if (!expectRtl) {
+    if (/<w:bidi w:val="1"\/>/.test(docXml) || /<w:rtl w:val="1"\/>/.test(docXml)) errors.push('LTR resume contains RTL bidi/rtl flags.');
+    if (!docXml.includes('<w:bidi w:val="0"/>')) errors.push('LTR resume missing explicit <w:bidi w:val="0"/>.');
+  }
+  const relTargets = new Map();
+  for (const m of relsXml.matchAll(/<Relationship\s+Id="([^"]+)"\s+Type="[^"]*\/hyperlink"\s+Target="([^"]+)"\s+TargetMode="External"\s*\/>/g)) {
+    relTargets.set(m[1], m[2].replace(/&amp;/g, '&'));
+  }
+  const hyperlinks = [];
+  for (const m of docXml.matchAll(/<w:hyperlink r:id="([^"]+)"/g)) {
+    const url = relTargets.get(m[1]);
+    if (!url) errors.push(`Hyperlink ${m[1]} has no external relationship.`);
+    else if (!/^(https?:|mailto:)/i.test(url)) errors.push(`Hyperlink ${m[1]} uses disallowed scheme.`);
+    else hyperlinks.push(url);
+  }
+  for (const field of ['name', 'email', 'phone']) {
+    if (expected[field] && !text.toLowerCase().includes(String(expected[field]).toLowerCase())) {
+      errors.push(`Expected ${field} "${expected[field]}" missing from DOCX text.`);
+    }
+  }
+  for (const link of (Array.isArray(expected.links) ? expected.links : [])) {
+    const norm = normalizeHyperlinkUrl(link);
+    if (norm && !hyperlinks.includes(norm)) errors.push(`Expected clickable hyperlink missing: ${norm}`);
+  }
+  return { ok: errors.length === 0, errors, warnings, hyperlinks, text };
+}
+
+export function validateResumeDocx(docxPath, expected = {}) {
+  const buf = fs.readFileSync(docxPath);
+  return validateResumeDocxBuffer(buf, expected);
+}
+
 export function generateAndValidateResumeDocxSync({
   draft,
   docxPath,
   boundary = null,
+  expected = {},
 } = {}) {
   if (!isObj(draft)) {
     return { ok: false, state: 'docx_generation_failed', error: 'generateAndValidateResumeDocxSync requires a draft object.' };
@@ -316,6 +451,11 @@ export function generateAndValidateResumeDocxSync({
   if (buf.length < 100 || buf.subarray(0, 2).toString('utf8') !== 'PK') {
     return { ok: false, state: 'docx_generation_failed', error: 'Generated DOCX failed PK ZIP signature validation.' };
   }
+  const isRtlDraft = String(draft.direction || '').toLowerCase() === 'rtl' || String(draft.language || '').toLowerCase() === 'ar';
+  const validation = validateResumeDocxBuffer(buf, { ...expected, direction: isRtlDraft ? 'rtl' : 'ltr' });
+  if (!validation.ok) {
+    return { ok: false, state: 'docx_validation_failed', error: `DOCX validation failed: ${validation.errors.join('; ')}`, validation };
+  }
   fs.mkdirSync(path.dirname(absPath), { recursive: true });
   refuseSymlink(absPath, effectiveBoundary);
   writeAtomic(absPath, buf, { boundary: effectiveBoundary });
@@ -326,6 +466,8 @@ export function generateAndValidateResumeDocxSync({
     docxPath: absPath,
     bytes: buf.length,
     sha256,
-    direction: (String(draft.direction || '').toLowerCase() === 'rtl' || String(draft.language || '').toLowerCase() === 'ar') ? 'rtl' : 'ltr',
+    direction: isRtlDraft ? 'rtl' : 'ltr',
+    hyperlinks: validation.hyperlinks,
+    validation,
   };
 }

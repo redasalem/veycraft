@@ -124,7 +124,7 @@ test('UI server binds strictly to 127.0.0.1, serves static assets with CSP, and 
   assert.equal(overview.summary.funnel.total_tracked, 0);
 
   const skills = JSON.parse((await rawHttpRequest(handle.port, '/api/skills')).body);
-  assert.equal(skills.skills_count, 61);
+  assert.equal(skills.skills_count, 63);
 
   const skillDetail = JSON.parse((await rawHttpRequest(handle.port, '/api/skills/daily-run')).body);
   assert.equal(skillDetail.uri, 'veycraft://skill/daily-run');

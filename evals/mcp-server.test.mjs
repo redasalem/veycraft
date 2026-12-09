@@ -239,6 +239,7 @@ test('MCP stdio protocol lifecycle, version negotiation, notifications, ping, an
       assert.deepEqual(initRes.result.capabilities, {
         tools: { listChanged: false },
         resources: { subscribe: false, listChanged: false },
+        prompts: { listChanged: false },
       });
 
       const countBeforeNotes = client.stdoutLines.length;
@@ -505,7 +506,7 @@ test('MCP tools/list, all 8 read-only offline tools, and resources read/template
 
     const manifestRead = await client.request('resources/read', { uri: 'veycraft://manifest' });
     assert.equal(manifestRead.result.contents[0].mimeType, 'application/json');
-    assert.equal(JSON.parse(manifestRead.result.contents[0].text).skills.length, 61);
+    assert.equal(JSON.parse(manifestRead.result.contents[0].text).skills.length, 63);
 
     const registryRead = await client.request('resources/read', { uri: 'veycraft://registry' });
     assert.equal(registryRead.result.contents[0].mimeType, 'text/markdown');
@@ -663,5 +664,51 @@ test('MCP security boundaries, JSON-RPC errors, CRLF, chunked messages, and spli
     await client.dispose();
     safeRm(ws);
     if (fs.existsSync(outsideFile)) safeRm(outsideFile);
+  }
+});
+
+test('MCP prompts/list, allowlisted prompts/get, traversal rejection, and .pdf contract docs', async () => {
+  const ws = createTempWorkspace();
+  const client = new McpStdioClient(MCP_SERVER_PATH, { cwd: ws, env: { ...process.env, HOME: ws, USERPROFILE: ws } });
+  try {
+    const init = await client.request('initialize', { protocolVersion: '2025-06-18', capabilities: {} });
+    assert.ok(init.result.capabilities.prompts, 'Server must advertise prompts capability');
+
+    const toolsList = await client.request('tools/list');
+    const auditTool = toolsList.result.tools.find((t) => t.name === 'veycraft_audit');
+    const verifyTool = toolsList.result.tools.find((t) => t.name === 'veycraft_verify');
+    assert.ok(auditTool.description.includes('.pdf'), 'veycraft_audit description must document .pdf support');
+    assert.ok(verifyTool.description.includes('.pdf'), 'veycraft_verify description must document .pdf support');
+
+    const promptsList = await client.request('prompts/list');
+    const names = promptsList.result.prompts.map((p) => p.name);
+    assert.ok(names.includes('demo') && names.includes('quick-tailor') && names.includes('marketing-init'));
+
+    const demoPrompt = await client.request('prompts/get', { name: 'demo' });
+    assert.equal(demoPrompt.result.messages[0].role, 'user');
+    assert.ok(demoPrompt.result.messages[0].content.text.length > 50);
+
+    const tailorPrompt = await client.request('prompts/get', {
+      name: 'tailor-cv',
+      arguments: { url: 'https://example.com/jobs/123' },
+    });
+    assert.ok(tailorPrompt.result.messages[0].content.text.includes('https://example.com/jobs/123'));
+
+    for (const badName of ['../AGENTS.md', '..\\context\\cv.md', 'demo%2f..', 'unknown-workflow', '']) {
+      const errRes = await client.request('prompts/get', { name: badName });
+      assert.equal(errRes.error.code, -32602, `Expected -32602 for disallowed prompt "${badName}"`);
+    }
+
+    const extraPromptArg = await client.request('prompts/get', {
+      name: 'demo',
+      arguments: { unexpected: 'value' },
+    });
+    assert.equal(extraPromptArg.error.code, -32602);
+
+    const exit = await client.close();
+    assert.equal(exit.code, 0);
+  } finally {
+    await client.dispose();
+    safeRm(ws);
   }
 });

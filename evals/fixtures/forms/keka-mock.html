@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Keka ATS Mock — GulfExpress Tech</title>
+</head>
+<body data-platform="keka" data-synthetic-host="gulfexpress.keka.example">
+  <main>
+    <h1>IT Fullstack Developer — GulfExpress Tech (Remote)</h1>
+    <form id="keka-form" action="#submitted" method="post">
+      <label for="resume-upload">Upload Resume (PDF) *</label>
+      <input id="resume-upload" name="resume" type="file" accept=".pdf,.docx" required />
+
+      <label for="firstName">First Name *</label>
+      <input id="firstName" name="firstName" type="text" required />
+
+      <label for="lastName">Last Name *</label>
+      <input id="lastName" name="lastName" type="text" required />
+
+      <label for="email">Email *</label>
+      <input id="email" name="email" type="email" required />
+
+      <label for="mobilePhone">Mobile Phone *</label>
+      <input id="mobilePhone" name="mobilePhone.number" type="tel" required />
+
+      <label for="nationality">Nationality *</label>
+      <select id="nationality" name="standardFields.nationality.answer" required>
+        <option value="">Select nationality</option>
+        <option value="Egyptian">Egyptian</option>
+        <option value="Qatari">Qatari</option>
+      </select>
+
+      <label for="currentSalary">Current Salary *</label>
+      <input id="currentSalary" name="currentSalary.amount" type="text" required />
+
+      <label for="expectedSalary">Expected Salary *</label>
+      <input id="expectedSalary" name="expectedSalary.amount" type="text" required />
+
+      <label for="linkedinUrl">LinkedIn URL *</label>
+      <input id="linkedinUrl" name="linkedinUrl" type="url" required />
+
+      <div aria-hidden="true" style="display:none">
+        <label for="website_url_honeypot">Leave this field blank if you are human</label>
+        <input id="website_url_honeypot" name="website_url_honeypot" type="text" />
+      </div>
+
+      <label for="eeo_gender">Voluntary Self-Identification (EEO)</label>
+      <select id="eeo_gender" name="eeo_gender">
+        <option value="decline">Decline to self-identify</option>
+      </select>
+
+      <label for="captcha">Captcha *</label>
+      <input id="captcha" name="captcha" type="text" data-captcha-gate="true" required />
+
+      <button type="submit">Apply Now</button>
+    </form>
+  </main>
+</body>
+</html>
