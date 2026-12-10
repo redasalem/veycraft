@@ -12,8 +12,8 @@
 
 ## Active `v3.6.0` & Post-Launch Priorities
 
-- [ ] **Item 1 — MCP Prompt Registry & `.pdf` Tool Contract Sync:** Expose allowlisted `prompts/list` & `prompts/get` workflow templates in [`bin/mcp-server.mjs`](bin/mcp-server.mjs) and align `.pdf` audit/verify schema docs.
-- [ ] **Item 2 — OOXML `.docx` Hyperlinks & Round-Trip Validator:** Add external `<w:hyperlink>` relationships and pure-Node ZIP/XML validation in [`bin/docx-engine.mjs`](bin/docx-engine.mjs) matching PDF safety parity.
-- [ ] **Item 3 (Track D) — Modern ATS Playbooks & Offline Marketplace Fixtures:** Expand `skills/ats/` (`workable.md`, `keka.md`) and add deterministic offline HTML mocks (`evals/fixtures/`) for Workable, Keka, Mostaql, and Upwork so contributors can test extraction without live accounts.
+- [x] **Item 1 — MCP Prompt Registry & `.pdf` Tool Contract Sync:** Expose allowlisted `prompts/list` & `prompts/get` workflow templates in [`bin/mcp-server.mjs`](bin/mcp-server.mjs) and align `.pdf` audit/verify schema docs.
+- [x] **Item 2 — OOXML `.docx` Hyperlinks & Round-Trip Validator:** Add external `<w:hyperlink>` relationships and pure-Node ZIP/XML validation in [`bin/docx-engine.mjs`](bin/docx-engine.mjs) matching PDF safety parity.
+- [x] **Item 3 (Track D) — Modern ATS Playbooks & Offline Marketplace Fixtures:** Expand `skills/ats/` (`workable.md`, `keka.md`) and add deterministic offline HTML mocks (`evals/fixtures/`) for Workable, Keka, Mostaql, and Upwork so contributors can test extraction without live accounts.
 - [ ] **Item 4 (Track C) — Cross-Track Outcome Calibration & Unified UI Panels:** Deterministic `MIN_N = 5` win-rate/callback calibration across jobs, `tracker/freelance-proposals.md`, and `logs/marketing/`, surfaced read-only in `ui/`.
 - [ ] **Item 5 — `bin/` Monolith Modularization:** Split `bin/cdp-ops.mjs` (`7,500+` lines) and `bin/career-intelligence.mjs` (`8,200+` lines) into focused sub-modules with backward-compatible barrel exports.
