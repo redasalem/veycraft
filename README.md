@@ -82,7 +82,7 @@ Veycraft separates safe local preparation from final submission across one deter
 
 ### Local Follow-Up Tracking & Ecosystem Tools
 - **Local follow-ups (`veycraft followup`):** Tracks local follow-up statuses (`scheduled`, `due`, `completed`, `postponed`, `not_needed`) derived only from configured `follow_up_days` or explicit user dates — zero background daemons and zero auto-sending.
-- **Local Mission Control UI & Native MCP:** Includes an offline `127.0.0.1` Web UI (`veycraft ui`), an 8-tool read-only `stdio` MCP server (`veycraft mcp`), and 56 Markdown skills covering CV tailoring, LinkedIn optimization, portfolio builds, freelance bidding/services, and zero-clone GitHub CLI operations ([`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md)).
+- **Local Mission Control UI & Native MCP:** Includes an offline `127.0.0.1` Web UI (`veycraft ui`), an 11-tool read-only `stdio` MCP server (`veycraft mcp`), and 63 Markdown skills covering CV tailoring, LinkedIn optimization, portfolio builds, freelance bidding/services, marketing operations, and zero-clone GitHub CLI operations ([`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md)).
 
 ### Freelance Mission Control (`veycraft freelance`)
 - **Local-First Freelance CRM (`bin/freelance-store.mjs`):** Registers and deduplicates freelance opportunities across sources, tracks client evidence, logs responses and follow-ups, stores versioned proposals in private gitignored storage (`logs/freelance/mission-control.json`) with single-writer locking and backup/quarantine recovery, and migrates legacy `tracker/freelance-proposals.md` rows idempotently (`veycraft freelance migrate --dry-run | --apply`).
@@ -265,14 +265,14 @@ Verified `v3.6.0` test & package results:
 ```text
 veycraft/
 ├── bin/          # Zero-dependency CLI, PDF engine, CDP ops, state machine, submission & receipt engines, MCP & UI servers
-├── skills/       # 61 Markdown playbooks (47 core/meta + 14 platform/ATS playbooks) + REGISTRY.md
+├── skills/       # 63 Markdown playbooks (47 core/meta + 16 platform/ATS playbooks) + REGISTRY.md
 ├── config/       # Default safety guardrails (guardrails.yaml: dry_run: true) and invariants.txt
 ├── schemas/      # JSON schemas for resume data, ledger, runs, profile plans, and receipts
 ├── templates/    # Single-column semantic ATS resume and cover-letter templates
 ├── ui/           # Loopback-only 127.0.0.1 Mission Control UI (zero external requests)
 ├── evals/        # Deterministic 20-assertion eval harness, synthetic fixtures, and node:test suites
 ├── docs/         # Architecture, execution safety, compatibility, skill catalog, and command guides
-├── mcp/          # Native 8-tool read-only MCP setup guides and templates
+├── mcp/          # Native 11-tool read-only MCP setup guides and templates
 ├── scripts/      # Inspectable cross-OS installers (install.sh, install.ps1)
 └── assets/       # Public demo GIF and proof-card assets
 ```

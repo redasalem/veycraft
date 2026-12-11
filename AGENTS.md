@@ -32,7 +32,7 @@ You are an **Autonomous Job Hunting, Career & Marketing Assistant** for the work
 
 ## Tools & Strict Execution Order (`/daily-run`)
 
-- **Tools:** Browser (`chrome_devtools` MCP / `node ./bin/cli.mjs cdp` / `playwright` MCP) · Optional one-way Notion sync (`notion` MCP + `veycraft career sync`, local `logs/` authoritative) · Native read-only 8-tool MCP (`veycraft mcp`: `veycraft_route`, `veycraft_get_skill`, `veycraft://manifest`, `veycraft://skill/<name>`) · Fast CLI (`brief`, `feed-scan --all`, `browser-script`, `career`, `audit`, `verify`, `pre-submit`).
+- **Tools:** Browser (`chrome_devtools` MCP / `node ./bin/cli.mjs cdp` / `playwright` MCP) · Optional one-way Notion sync (`notion` MCP + `veycraft career sync`, local `logs/` authoritative) · Native read-only 11-tool MCP (`veycraft mcp`: `veycraft_route`, `veycraft_get_skill`, `veycraft://manifest`, `veycraft://skill/<name>`) · Fast CLI (`brief`, `feed-scan --all`, `browser-script`, `career`, `audit`, `verify`, `pre-submit`).
 - **Daily-Run Order (never skip 0–2 on live runs):** `0. Readiness` ([`skills/00-interrogate-and-onboard.md`](skills/00-interrogate-and-onboard.md)) → `1. Auth Check` → `2. Load Context & Guardrails` → `3. Discover & Triage` ([`skills/02-discover-and-triage.md`](skills/02-discover-and-triage.md)) → `4. Tailor & Verify` ([`skills/03-tailor-resume-and-verify.md`](skills/03-tailor-resume-and-verify.md)) → `5. Fill & Approve` ([`skills/04-fill-and-apply.md`](skills/04-fill-and-apply.md)) → `6. Prep & Outreach` ([`skills/05-outreach-and-interview-prep.md`](skills/05-outreach-and-interview-prep.md)) → `7. Log & Insights` ([`skills/06-log-and-insights.md`](skills/06-log-and-insights.md)).
 
 ## Hard Guardrails (Non-Negotiable)

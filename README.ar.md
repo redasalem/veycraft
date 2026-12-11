@@ -88,7 +88,7 @@ npm install -g veycraft && veycraft init   # تهيئة المساحة ثم تش
 
 ### المتابعة المحلية وأدوات المنظومة
 - **تتبع المتابعات محليًا (`veycraft followup`):** يدير حالات المتابعة (`scheduled`, `due`, `completed`, `postponed`, `not_needed`) بناءً على `follow_up_days` أو تاريخ يحدده المستخدم فقط — بدون خدمة خلفية وبدون إرسال رسائل تلقائية.
-- **لوحة تحكم محلية وخادم MCP أصيل:** يضم واجهة ويب محلية على `127.0.0.1` (`veycraft ui`)، وخادم MCP للقراءة فقط بـ 8 أدوات عبر `stdio` (`veycraft mcp`)، و56 مهارة Markdown تشمل تخصيص السيرة وتحسين LinkedIn وبناء البورتفوليو والعمل الحر وإدارة GitHub بدون استنساخ ([`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md)).
+- **لوحة تحكم محلية وخادم MCP أصيل:** يضم واجهة ويب محلية على `127.0.0.1` (`veycraft ui`)، وخادم MCP للقراءة فقط بـ 11 أداة عبر `stdio` (`veycraft mcp`)، و63 مهارة Markdown تشمل تخصيص السيرة وتحسين LinkedIn وبناء البورتفوليو والعمل الحر والتسويق وإدارة GitHub بدون استنساخ ([`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md)).
 
 ### مركز قيادة العمل الحر (`veycraft freelance`)
 - **نظام CRM محلي للعمل الحر (`bin/freelance-store.mjs`):** يسجّل فرص العمل الحر ويزيل التكرار عبر المصادر، ويوثّق أدلة العملاء، ويسجّل الردود والمتابعات، ويحفظ مسودات العروض بإصدارات متتابعة داخل تخزين خاص مستبعد من Git (`logs/freelance/mission-control.json`) مع قفل كاتب واحد ونسخ احتياطية واستعادة آمنة، بالإضافة إلى ترحيل آمن وغير مكرر من السجل القديم `tracker/freelance-proposals.md` عبر `veycraft freelance migrate --dry-run | --apply`.
@@ -301,14 +301,14 @@ npm run prepublishOnly
 ```text
 veycraft/
 ├── bin/          # Zero-dependency CLI, PDF engine, CDP ops, state machine, submission & receipt engines, MCP & UI servers
-├── skills/       # 61 Markdown playbooks (47 core/meta + 14 platform/ATS playbooks) + REGISTRY.md
+├── skills/       # 63 Markdown playbooks (47 core/meta + 16 platform/ATS playbooks) + REGISTRY.md
 ├── config/       # Default safety guardrails (guardrails.yaml: dry_run: true) and invariants.txt
 ├── schemas/      # JSON schemas for resume data, ledger, runs, profile plans, and receipts
 ├── templates/    # Single-column semantic ATS resume and cover-letter templates
 ├── ui/           # Loopback-only 127.0.0.1 Mission Control UI (zero external requests)
 ├── evals/        # Deterministic 20-assertion eval harness, synthetic fixtures, and node:test suites
 ├── docs/         # Architecture, execution safety, compatibility, skill catalog, and command guides
-├── mcp/          # Native 8-tool read-only MCP setup guides and templates
+├── mcp/          # Native 11-tool read-only MCP setup guides and templates
 ├── scripts/      # Inspectable cross-OS installers (install.sh, install.ps1)
 └── assets/       # Public demo GIF and proof-card assets
 ```
