@@ -3,17 +3,28 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import {
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const LOCAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CLI_PATH = [
+  process.env.JHO_CLI_PATH,
+  path.join(LOCAL_ROOT, 'bin', 'cli.mjs'),
+  path.join(os.homedir(), '.veycraft', 'bin', 'cli.mjs'),
+  path.join(os.homedir(), '.job-hunter-os', 'bin', 'cli.mjs'),
+].find((p) => p && fs.existsSync(p));
+assert.ok(CLI_PATH, 'Could not locate bin/cli.mjs');
+const BIN_DIR = path.dirname(CLI_PATH);
+
+const {
   escapeIcsText,
   foldIcsLine,
   generateInterviewIcs,
   generateInterviewPrepDossier,
   exportInterviewPackage,
-} from '../bin/interview-prep.mjs';
-import { prepareInterviewFromEmail } from '../bin/gmail-intel.mjs';
+} = await import(pathToFileURL(path.join(BIN_DIR, 'interview-prep.mjs')).href);
+const { prepareInterviewFromEmail } = await import(pathToFileURL(path.join(BIN_DIR, 'gmail-intel.mjs')).href);
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = LOCAL_ROOT;
 
 function tmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'veycraft-interview-prep-'));

@@ -3,14 +3,28 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const LOCAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CLI_PATH = [
+  process.env.JHO_CLI_PATH,
+  path.join(LOCAL_ROOT, 'bin', 'cli.mjs'),
+  path.join(os.homedir(), '.veycraft', 'bin', 'cli.mjs'),
+  path.join(os.homedir(), '.job-hunter-os', 'bin', 'cli.mjs'),
+].find((p) => p && fs.existsSync(p));
+assert.ok(CLI_PATH, 'Could not locate bin/cli.mjs');
+const BIN_DIR = path.dirname(CLI_PATH);
+
+const {
   generateFreelanceInvoiceData,
   exportFreelanceInvoice,
   generateFreelanceCaseStudy,
   exportFreelanceCaseStudy,
-} from '../bin/freelance-delivery.mjs';
-import { runFreelanceCli } from '../bin/freelance-cli.mjs';
-import { loadFreelanceStore, saveFreelanceStore, createEmptyFreelanceStore } from '../bin/freelance-store.mjs';
+} = await import(pathToFileURL(path.join(BIN_DIR, 'freelance-delivery.mjs')).href);
+const { runFreelanceCli } = await import(pathToFileURL(path.join(BIN_DIR, 'freelance-cli.mjs')).href);
+const { loadFreelanceStore, saveFreelanceStore, createEmptyFreelanceStore } = await import(
+  pathToFileURL(path.join(BIN_DIR, 'freelance-store.mjs')).href
+);
 
 function tmpWorkspace() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'veycraft-freelance-docs-'));
