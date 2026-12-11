@@ -111,7 +111,7 @@ test('UI server binds strictly to 127.0.0.1, serves static assets with CSP, and 
     assert.ok(String(res.headers['content-security-policy']).includes("script-src 'self'"));
   }
 
-  for (const apiRoute of ['/api/overview', '/api/doctor', '/api/applications', '/api/analytics', '/api/next', '/api/skills']) {
+  for (const apiRoute of ['/api/overview', '/api/doctor', '/api/applications', '/api/analytics', '/api/next', '/api/skills', '/api/calibration', '/api/freelance', '/api/marketing']) {
     const res = await rawHttpRequest(handle.port, apiRoute);
     assert.equal(res.status, 200, `Expected 200 on ${apiRoute} for empty workspace`);
     const parsed = JSON.parse(res.body);
@@ -499,4 +499,64 @@ test('CLI subprocess `veycraft ui --port 0 --no-open --workspace <dir>` boots cl
     child.kill();
     await exitPromise;
   }
+});
+
+test('UI Growth tab + calibration/freelance/marketing endpoints (read-only, MIN_N=5, no unsafe sinks)', async (t) => {
+  const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'veycraft-ui-growth-'));
+  fs.mkdirSync(path.join(wsDir, 'logs', 'freelance'), { recursive: true });
+  fs.mkdirSync(path.join(wsDir, 'logs', 'marketing', 'acme'), { recursive: true });
+  fs.writeFileSync(path.join(wsDir, 'logs', 'applications-log.json'), JSON.stringify([
+    { job_id: 'gh-1', platform: 'greenhouse', status: 'applied' },
+  ]));
+  const ts = '2026-12-01T00:00:00.000Z';
+  fs.writeFileSync(path.join(wsDir, 'logs', 'freelance', 'mission-control.json'), JSON.stringify({
+    schema_version: '1.0', owner_scope: 'owner', created_at: ts, updated_at: ts,
+    opportunities: [], clients: [], proposals: [], conversations: [], projects: [], payments: [],
+  }));
+  fs.writeFileSync(path.join(wsDir, 'logs', 'marketing', 'acme', 'campaigns.json'), JSON.stringify({
+    campaigns: [{ id: 'c1', platform: 'x', status: 'published', metrics: { impressions: 10, clicks: 1, replies: 0, signups_or_leads: 0 } }],
+  }));
+
+  const handle = await startUiServer({ root: wsDir, source: REPO_ROOT, port: 0, openBrowser: false });
+  t.after(async () => {
+    await handle.close();
+    fs.rmSync(wsDir, { recursive: true, force: true });
+  });
+
+  const calRes = await rawHttpRequest(handle.port, '/api/calibration');
+  assert.equal(calRes.status, 200);
+  const cal = JSON.parse(calRes.body);
+  assert.equal(cal.ok, true);
+  assert.equal(cal.calibration.auto_weight_mutation, false);
+  assert.equal(cal.calibration.min_sample_size, 5);
+  assert.equal(cal.calibration.domains.marketing.status, 'early_signal_low_n');
+
+  const flRes = await rawHttpRequest(handle.port, '/api/freelance');
+  assert.equal(flRes.status, 200);
+  const fl = JSON.parse(flRes.body);
+  assert.equal(fl.ok, true);
+  assert.equal(fl.bookkeeping_only, true);
+  assert.equal(fl.summary.store_exists, true);
+
+  const mkRes = await rawHttpRequest(handle.port, '/api/marketing');
+  assert.equal(mkRes.status, 200);
+  const mk = JSON.parse(mkRes.body);
+  assert.equal(mk.ok, true);
+  assert.equal(mk.min_sample_size, 5);
+  assert.equal(mk.marketing.by_platform.x.status, 'early_signal_low_n');
+
+  const postRes = await rawHttpRequest(handle.port, '/api/calibration', { method: 'POST' });
+  assert.equal(postRes.status, 405);
+
+  const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'ui', 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('data-tab="growth"'), 'Growth tab button missing');
+  assert.ok(indexHtml.includes('id="view-growth"'), 'Growth panel missing');
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appJs.includes('/api/calibration'), 'app.js must call /api/calibration');
+  assert.ok(appJs.includes('/api/freelance'), 'app.js must call /api/freelance');
+  assert.ok(appJs.includes('/api/marketing'), 'app.js must call /api/marketing');
+  assert.ok(appJs.includes('loadGrowth'), 'app.js must define loadGrowth');
+  assert.equal(appJs.includes('inner' + 'HTML'), false, 'app.js must not use innerHTML');
+  assert.ok(appJs.includes('createElement'), 'app.js must use createElement');
+  assert.equal(/https?:\/\/(?!127\.0\.0\.1)/.test(appJs), false, 'app.js must make zero external requests');
 });

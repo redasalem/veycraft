@@ -2,10 +2,13 @@
 // and Deterministic Business Analytics & Reporting Engine (Phase 4).
 // Uses Node.js built-in modules only. Strictly bookkeeping only: zero payment processing,
 // zero wallet custody, zero external financial API calls.
+import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import { writeAtomic } from './fs-safety.mjs';
+import { isObj, isWithinDir, refuseSymlink, writeAtomic } from './fs-safety.mjs';
+import { renderNativeResumePdfBuffer } from './pdf-engine.mjs';
+import { buildResumeDocxBuffer } from './docx-engine.mjs';
 import { MIN_SAMPLE_SIZE } from './career-intelligence.mjs';
 import {
   PROJECT_STATUSES,
@@ -912,4 +915,353 @@ export function renderFreelanceReportMarkdown(analytics) {
   }
 
   return lines.join('\n');
+}
+
+// ---------------- Invoice & Grounded Case-Study Documents (F2 + F5) ----------------
+
+export const INVOICE_BOOKKEEPING_NOTE = 'Bookkeeping record only — generated locally by Veycraft from mission-control.json. Not a tax filing, legal invoice filing, payment processing, or wallet transaction. No funds are moved by Veycraft.';
+
+function resolveInvoiceSelector(store, selector) {
+  const sel = typeof selector === 'string' ? { id: selector } : (isObj(selector) ? selector : {});
+  const wanted = String(sel.id || sel.project_id || sel.payment_id || sel.milestone_id || '').trim();
+  const projects = Array.isArray(store?.projects) ? store.projects : [];
+  const payments = Array.isArray(store?.payments) ? store.payments : [];
+  if (wanted) {
+    const byPayment = payments.find((p) => p.id === wanted);
+    if (byPayment) {
+      const project = projects.find((p) => p.id === byPayment.project_id) || null;
+      return { project, payments: [byPayment], payment: byPayment, milestone: null };
+    }
+    const project = projects.find((p) => p.id === wanted);
+    if (project) {
+      const projectPayments = payments.filter((p) => p.project_id === project.id && p.status !== 'cancelled');
+      const milestone = sel.milestone_id ? (project.milestones || []).find((m) => m.id === sel.milestone_id) || null : null;
+      const scoped = milestone ? projectPayments.filter((p) => p.milestone_id === milestone.id) : projectPayments;
+      return { project, payments: scoped.length ? scoped : projectPayments, payment: scoped[0] || projectPayments[0] || null, milestone };
+    }
+    const milestoneHit = projects.map((p) => ({ project: p, milestone: (p.milestones || []).find((m) => m.id === wanted) })).find((x) => x.milestone);
+    if (milestoneHit) {
+      return {
+        project: milestoneHit.project,
+        payments: payments.filter((p) => p.project_id === milestoneHit.project.id && p.milestone_id === milestoneHit.milestone.id),
+        payment: null,
+        milestone: milestoneHit.milestone,
+      };
+    }
+    throw new Error(`No project, payment, or milestone found for selector "${wanted}".`);
+  }
+  if (sel.project_id) throw new Error(`No project found for selector "${sel.project_id}".`);
+  if (sel.payment_id) throw new Error(`No payment found for selector "${sel.payment_id}".`);
+  if (projects.length === 1) {
+    const project = projects[0];
+    return { project, payments: payments.filter((p) => p.project_id === project.id && p.status !== 'cancelled'), payment: null, milestone: null };
+  }
+  throw new Error('Invoice selector is required (project_id, payment_id, or milestone_id) when the store does not contain exactly one project.');
+}
+
+export function generateFreelanceInvoiceData(store, selector) {
+  if (!isObj(store)) throw new Error('generateFreelanceInvoiceData requires a freelance store object.');
+  const { project, payments, payment, milestone } = resolveInvoiceSelector(store, selector);
+  const agreement = isObj(project?.agreement) ? project.agreement : {};
+  const primaryPayment = payment || payments[0] || null;
+  const currencies = [...new Set(payments.map((p) => String(p.currency || agreement.currency || 'USD')))];
+  const currency = String(primaryPayment?.currency || milestone?.currency || agreement.currency || (currencies[0] || 'USD'));
+  const sameCurrency = payments.filter((p) => String(p.currency || currency) === currency);
+  const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+  let lineItems = [];
+  if (milestone && !primaryPayment) {
+    lineItems = [{ description: milestone.title || `Milestone ${milestone.id}`, amount: round(milestone.amount ?? 0), currency, status: milestone.status || 'pending' }];
+  } else if (sameCurrency.length) {
+    lineItems = sameCurrency.map((p) => ({
+      description: p.milestone_id
+        ? `${(project.milestones || []).find((m) => m.id === p.milestone_id)?.title || 'Milestone'} (${p.id})`
+        : `Project payment ${p.id}`,
+      amount: round(p.amount),
+      amount_paid: round(p.amount_paid),
+      currency: p.currency,
+      status: p.status,
+      due_at: p.due_at || null,
+      paid_at: p.paid_at || null,
+    }));
+  } else {
+    lineItems = [{ description: agreement.scope_summary || project.title || 'Freelance services', amount: round(agreement.agreed_price ?? 0), currency, status: 'recorded' }];
+  }
+
+  const totalBilled = round(lineItems.reduce((s, li) => s + (li.amount || 0), 0));
+  const totalPaid = round(lineItems.reduce((s, li) => s + (li.amount_paid || 0), 0));
+  const outstanding = round(Math.max(0, totalBilled - totalPaid));
+  const statuses = [...new Set(lineItems.map((li) => li.status).filter(Boolean))];
+  const overallStatus = statuses.includes('overdue') ? 'overdue'
+    : (totalBilled > 0 && totalPaid >= totalBilled ? 'paid' : (statuses[0] || primaryPayment?.status || 'recorded'));
+
+  const opportunity = (store.opportunities || []).find((o) => o.id === project?.opportunity_id) || null;
+  const proposal = (store.proposals || []).find((p) => p.id === project?.proposal_id) || null;
+  const client = (project?.client_id ? (store.clients || []).find((c) => c.id === project.client_id) : null) || null;
+
+  const totalsByCurrency = {};
+  for (const cur of currencies.length ? currencies : [currency]) {
+    const rows = payments.filter((p) => String(p.currency || cur) === cur);
+    totalsByCurrency[cur] = {
+      bookkeeping_only: true,
+      total_billed: round(rows.reduce((s, p) => s + (p.amount || 0), 0)),
+      paid: round(rows.reduce((s, p) => s + (p.amount_paid || 0), 0)),
+      outstanding: round(rows.reduce((s, p) => s + Math.max(0, (p.amount || 0) - (p.amount_paid || 0)), 0)),
+    };
+  }
+
+  return {
+    bookkeeping_only: true,
+    invoice_number: `INV-${String(project?.id || primaryPayment?.id || 'record').replace(/[^A-Za-z0-9]+/g, '-').toUpperCase()}`,
+    project_id: project?.id || null,
+    payment_id: primaryPayment?.id || null,
+    milestone_id: milestone?.id || primaryPayment?.milestone_id || null,
+    opportunity_id: project?.opportunity_id || null,
+    proposal_id: project?.proposal_id || null,
+    title: project?.title || opportunity?.title || 'Freelance engagement',
+    platform: project?.platform || opportunity?.platform || 'unknown',
+    client_name: client?.name || null,
+    client_id: project?.client_id || null,
+    currency,
+    currencies: Object.keys(totalsByCurrency),
+    status: overallStatus,
+    line_items: lineItems,
+    totals: { total_billed: totalBilled, total_paid: totalPaid, outstanding, currency },
+    totals_by_currency: totalsByCurrency,
+    agreed_price: agreement.agreed_price ?? null,
+    pricing_model: agreement.pricing_model || proposal?.pricing_model || null,
+    scope_summary: agreement.scope_summary || '',
+    start_at: agreement.start_at || null,
+    estimated_delivery_at: agreement.estimated_delivery_at || null,
+    due_at: primaryPayment?.due_at || milestone?.due_at || null,
+    paid_at: primaryPayment?.paid_at || null,
+    invoiced_at: primaryPayment?.invoiced_at || null,
+    note: INVOICE_BOOKKEEPING_NOTE,
+    generated_from: 'logs/freelance/mission-control.json',
+    external_send: false,
+  };
+}
+
+export function renderFreelanceInvoiceMarkdown(invoice) {
+  const lines = [
+    `# Bookkeeping Invoice ${invoice.invoice_number}`,
+    '',
+    `- Project: ${invoice.title} (${invoice.project_id || 'n/a'})`,
+    `- Platform: ${invoice.platform}`,
+    ...(invoice.client_name ? [`- Client: ${invoice.client_name}`] : []),
+    `- Status: ${invoice.status}`,
+    `- Currency: ${invoice.currency} (per-currency totals only; no conversion)`,
+    `- Scope: ${invoice.scope_summary || '[NOT_RECORDED]'}`,
+    '',
+    '## Line Items',
+    '',
+    '| Description | Amount | Paid | Status | Due |',
+    '|---|---|---|---|---|',
+    ...invoice.line_items.map((li) => `| ${String(li.description).replace(/\|/g, '/')} | ${li.amount} ${li.currency} | ${li.amount_paid ?? ''} | ${li.status || ''} | ${li.due_at || ''} |`),
+    '',
+    `**Total billed:** ${invoice.totals.total_billed} ${invoice.currency}`,
+    `**Total paid (bookkeeping):** ${invoice.totals.total_paid} ${invoice.currency}`,
+    `**Outstanding:** ${invoice.totals.outstanding} ${invoice.currency}`,
+    '',
+    `> ${invoice.note}`,
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
+function invoiceDocDraft(invoice) {
+  return {
+    header: { name: `Bookkeeping Invoice ${invoice.invoice_number}`, headline: `${invoice.title} — ${invoice.currency}` },
+    summary: `${invoice.scope_summary || 'Freelance services.'} Status: ${invoice.status}. ${invoice.note}`,
+    experience: invoice.line_items.map((li) => ({
+      title: String(li.description),
+      company: `${li.amount} ${li.currency}${li.amount_paid !== undefined ? ` (paid ${li.amount_paid})` : ''}`,
+      date_range: li.due_at || li.paid_at || '',
+      bullets: [`Status: ${li.status || 'recorded'}`],
+    })),
+    projects: [{
+      title: `Totals (${invoice.currency})`,
+      tech: invoice.currency,
+      description: `Billed ${invoice.totals.total_billed} | Paid ${invoice.totals.total_paid} | Outstanding ${invoice.totals.outstanding}`,
+      bullets: [`Bookkeeping only. ${INVOICE_BOOKKEEPING_NOTE}`],
+    }],
+  };
+}
+
+function validateExportOptions(options) {
+  const opts = isObj(options) ? options : {};
+  const outputDirRaw = opts.outputDir || opts.output_dir || null;
+  if (!outputDirRaw || typeof outputDirRaw !== 'string') throw new Error('outputDir is required for local document export.');
+  if (outputDirRaw.includes('\0')) throw new Error('Refusing document export path containing a null byte.');
+  if (outputDirRaw.startsWith('\\\\') || outputDirRaw.startsWith('//')) throw new Error('Refusing UNC path for document export.');
+  const withoutDrive = outputDirRaw.replace(/^[A-Za-z]:/, '');
+  if (withoutDrive.includes(':')) throw new Error('Refusing Windows ADS (alternate data stream) path for document export.');
+  if (outputDirRaw.split(/[\\/]/).includes('..')) throw new Error('Refusing document export path containing traversal ("..").');
+  const filenameBaseRaw = String(opts.filenameBase || opts.filename_base || 'document');
+  if (filenameBaseRaw.includes('\0')) throw new Error('Refusing document filename containing a null byte.');
+  if (filenameBaseRaw.includes('/') || filenameBaseRaw.includes('\\') || filenameBaseRaw === '.' || filenameBaseRaw === '..') {
+    throw new Error('Refusing document filenameBase containing path separators or traversal ("..").');
+  }
+  if (filenameBaseRaw.includes(':')) throw new Error('Refusing Windows ADS (alternate data stream) filename for document export.');
+  const outputDir = path.resolve(outputDirRaw);
+  const boundary = path.resolve(opts.boundary || path.dirname(outputDir));
+  if (!isWithinDir(outputDir, boundary)) throw new Error('Refusing document export outside the allowed boundary.');
+  return { outputDir, boundary, filenameBase: filenameBaseRaw, formats: opts.formats || opts.format || null, home: opts.home || os.homedir() };
+}
+
+function normalizeFormats(requested, fallback) {
+  const raw = requested ?? fallback;
+  const list = (Array.isArray(raw) ? raw : String(raw ?? '').split(/[,\s]+/)).map((f) => String(f).trim().toLowerCase()).filter(Boolean);
+  const valid = list.filter((f) => ['md', 'pdf', 'docx'].includes(f));
+  return valid.length ? [...new Set(valid)] : ['md'];
+}
+
+function writeDocumentFiles({ outputDir, boundary, filenameBase, home, formats, markdown, pdfDraft, docxDraft }) {
+  refuseSymlink(outputDir, boundary, home);
+  fs.mkdirSync(outputDir, { recursive: true });
+  refuseSymlink(outputDir, boundary, home);
+  const written = {};
+  const slug = filenameBase.replace(/[^A-Za-z0-9-_]+/g, '-').replace(/^-+|-+$/g, '') || 'document';
+  if (formats.includes('md')) {
+    const mdPath = path.join(outputDir, `${slug}.md`);
+    if (!isWithinDir(mdPath, boundary)) throw new Error('Refusing document export outside the allowed boundary.');
+    refuseSymlink(mdPath, boundary, home);
+    writeAtomic(mdPath, markdown.endsWith('\n') ? markdown : `${markdown}\n`, { boundary, home });
+    written.md = mdPath;
+    written.markdown_path = mdPath;
+  }
+  if (formats.includes('pdf')) {
+    const pdfPath = path.join(outputDir, `${slug}.pdf`);
+    if (!isWithinDir(pdfPath, boundary)) throw new Error('Refusing document export outside the allowed boundary.');
+    refuseSymlink(pdfPath, boundary, home);
+    writeAtomic(pdfPath, renderNativeResumePdfBuffer(pdfDraft), { boundary, home });
+    written.pdf = pdfPath;
+  }
+  if (formats.includes('docx')) {
+    const docxPath = path.join(outputDir, `${slug}.docx`);
+    if (!isWithinDir(docxPath, boundary)) throw new Error('Refusing document export outside the allowed boundary.');
+    refuseSymlink(docxPath, boundary, home);
+    writeAtomic(docxPath, buildResumeDocxBuffer(docxDraft), { boundary, home });
+    written.docx = docxPath;
+  }
+  return written;
+}
+
+export function exportFreelanceInvoice(store, selector, options = {}) {
+  const invoice = generateFreelanceInvoiceData(store, selector);
+  const { outputDir, boundary, filenameBase, formats, home } = validateExportOptions(options);
+  const markdown = renderFreelanceInvoiceMarkdown(invoice);
+  const draft = invoiceDocDraft(invoice);
+  const written = writeDocumentFiles({
+    outputDir, boundary, home, markdown,
+    formats: normalizeFormats(formats, ['md', 'pdf', 'docx']),
+    filenameBase: filenameBase === 'document' ? `invoice-${invoice.invoice_number.toLowerCase()}` : filenameBase,
+    pdfDraft: draft, docxDraft: draft,
+  });
+  return { bookkeeping_only: true, external_send: false, invoice, markdown, ...written };
+}
+
+function resolveCaseStudyProject(store, selector) {
+  const sel = typeof selector === 'string' ? { id: selector } : (isObj(selector) ? selector : {});
+  const wanted = String(sel.id || sel.project_id || sel.opportunity_id || '').trim();
+  const projects = Array.isArray(store?.projects) ? store.projects : [];
+  if (wanted) {
+    const project = projects.find((p) => p.id === wanted || p.opportunity_id === wanted);
+    if (!project) throw new Error(`No project found for case-study selector "${wanted}".`);
+    return project;
+  }
+  const completed = projects.filter((p) => p.status === 'completed');
+  if (completed.length === 1) return completed[0];
+  if (projects.length === 1) return projects[0];
+  throw new Error('Case-study selector is required (project_id or opportunity_id) when multiple projects exist.');
+}
+
+export function generateFreelanceCaseStudy(store, selector) {
+  if (!isObj(store)) throw new Error('generateFreelanceCaseStudy requires a freelance store object.');
+  const project = resolveCaseStudyProject(store, selector);
+  const agreement = isObj(project.agreement) ? project.agreement : {};
+  const opportunity = (store.opportunities || []).find((o) => o.id === project.opportunity_id) || null;
+  const proposal = (store.proposals || []).find((p) => p.id === project.proposal_id) || null;
+
+  const deliverables = [
+    ...(Array.isArray(agreement.deliverables) ? agreement.deliverables : []),
+    ...(Array.isArray(proposal?.deliverables) ? proposal.deliverables : []),
+  ].filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim());
+  const evidence = Array.isArray(project.completion_evidence) ? project.completion_evidence : [];
+  const milestones = Array.isArray(project.milestones) ? project.milestones : [];
+  const paymentsSummary = summarizeProjectPayments(store, project.id);
+
+  const outcomeMetric = [
+    project.closure?.client_satisfaction_note,
+    project.closure?.lessons_learned,
+    opportunity?.lost_reason,
+    opportunity?.rejection_reason,
+  ].find((v) => typeof v === 'string' && v.trim()) || '[NOT_RECORDED]';
+
+  const lines = [
+    `# Case Study — ${project.title || opportunity?.title || project.id}`,
+    '',
+    `- Project ID: ${project.id}`,
+    `- Platform: ${project.platform || opportunity?.platform || 'unknown'}`,
+    `- Status: ${project.status}`,
+    `- Scope: ${agreement.scope_summary || '[NOT_RECORDED]'}`,
+    `- Completion evidence count: ${evidence.length}`,
+    '',
+    '## Problem & Scope',
+    '',
+    agreement.scope_summary ? agreement.scope_summary : '[NOT_RECORDED]',
+    '',
+    '## Verified Deliverables',
+    '',
+    ...(deliverables.length ? deliverables.map((d) => `- ${d}`) : ['- [NOT_RECORDED] No deliverables recorded in mission-control.json.']),
+    '',
+    '## Completion Evidence',
+    '',
+    ...(evidence.length
+      ? evidence.map((e) => `- [${e.type || 'other'}] ${e.reference || '[NOT_RECORDED]'} — ${e.summary || '[NOT_RECORDED]'}`)
+      : ['- [NOT_RECORDED] No completion evidence recorded.']),
+    '',
+    '## Milestones',
+    '',
+    ...(milestones.length
+      ? milestones.map((m) => `- ${m.title || m.id}: ${m.status || 'recorded'}${m.amount != null ? ` (${m.amount} ${m.currency || agreement.currency || ''})` : ''}`)
+      : ['- [NOT_RECORDED]']),
+    '',
+    '## Recorded Outcome',
+    '',
+    `Outcome metric / client note: ${outcomeMetric}`,
+    '',
+    `Agreed price (bookkeeping): ${agreement.agreed_price ?? '[NOT_RECORDED]'} ${agreement.currency || ''}`.trim(),
+    `Payments by currency (bookkeeping_only): ${JSON.stringify(paymentsSummary.by_currency)}`,
+    '',
+    '> Grounded strictly in verified deliverables and completion evidence from logs/freelance/mission-control.json. Missing metrics are marked [NOT_RECORDED] and are never fabricated.',
+    '',
+  ];
+  return lines.join('\n');
+}
+
+export function exportFreelanceCaseStudy(store, selector, options = {}) {
+  const markdown = generateFreelanceCaseStudy(store, selector);
+  const project = resolveCaseStudyProject(store, selector);
+  const { outputDir, boundary, filenameBase, formats, home } = validateExportOptions(options);
+  const evidence = Array.isArray(project.completion_evidence) ? project.completion_evidence : [];
+  const draft = {
+    header: { name: `Case Study — ${project.title || project.id}`, headline: `${project.platform || ''} • ${project.status}` },
+    summary: (project.agreement?.scope_summary || 'Scope not recorded.'),
+    projects: evidence.length
+      ? evidence.map((e) => ({ title: String(e.type || 'evidence'), tech: '', description: `${e.reference || ''} — ${e.summary || ''}`.trim(), bullets: [] }))
+      : [{ title: 'Completion evidence', tech: '', description: '[NOT_RECORDED] No completion evidence recorded.', bullets: [] }],
+    experience: [{
+      title: project.title || project.id,
+      company: project.platform || '',
+      date_range: project.agreement?.start_at || '',
+      bullets: Array.isArray(project.agreement?.deliverables) ? project.agreement.deliverables.map(String) : [],
+    }],
+  };
+  const written = writeDocumentFiles({
+    outputDir, boundary, home, markdown,
+    formats: normalizeFormats(formats, ['md']),
+    filenameBase: filenameBase === 'document' ? 'case-study' : filenameBase,
+    pdfDraft: draft, docxDraft: draft,
+  });
+  return { external_send: false, markdown, project_id: project.id, ...written };
 }
