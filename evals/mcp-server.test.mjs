@@ -260,7 +260,7 @@ test('MCP stdio protocol lifecycle, version negotiation, notifications, ping, an
   }
 });
 
-test('MCP tools/list, all 8 read-only offline tools, and resources read/templates', async () => {
+test('MCP tools/list, all 11 read-only offline tools, and resources read/templates', async () => {
   const ws = createTempWorkspace();
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'veycraft-mcp-home-'));
   // Add .git/hooks dir and an external URL in context/profile.md to assert doctor stays readOnly & offline
@@ -300,7 +300,7 @@ test('MCP tools/list, all 8 read-only offline tools, and resources read/template
     // 1. tools/list
     const listRes = await client.request('tools/list');
     const tools = listRes.result.tools;
-    assert.equal(tools.length, 8);
+    assert.equal(tools.length, 11);
     assert.deepEqual(
       tools.map((t) => t.name),
       [
@@ -312,6 +312,9 @@ test('MCP tools/list, all 8 read-only offline tools, and resources read/template
         'veycraft_career_summary',
         'veycraft_career_next',
         'veycraft_get_skill',
+        'veycraft_freelance_summary',
+        'veycraft_marketing_summary',
+        'veycraft_unified_next',
       ],
     );
     for (const tool of tools) {
@@ -705,6 +708,127 @@ test('MCP prompts/list, allowlisted prompts/get, traversal rejection, and .pdf c
     });
     assert.equal(extraPromptArg.error.code, -32602);
 
+    const exit = await client.close();
+    assert.equal(exit.code, 0);
+  } finally {
+    await client.dispose();
+    safeRm(ws);
+  }
+});
+
+test('Wave 1: freelance/marketing/unified tools return safe empty states when stores missing', async () => {
+  const ws = createTempWorkspace();
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'veycraft-mcp-home-'));
+  const client = new McpStdioClient(CLI_PATH, {
+    cwd: ws,
+    env: { VEYCRAFT_HOME: homeDir, CI: '' },
+  });
+  try {
+    await client.request('initialize', { protocolVersion: '2025-06-18', capabilities: {} });
+    client.notify('notifications/initialized');
+    const fl = await client.request('tools/call', { name: 'veycraft_freelance_summary', arguments: {} });
+    assert.equal(fl.result.isError, undefined);
+    const flData = JSON.parse(fl.result.content[0].text);
+    assert.equal(flData.store_exists, false);
+    assert.equal(flData.bookkeeping_only, true);
+    assert.equal(flData.read_only, true);
+    assert.equal(flData.opportunities.total, 0);
+    assert.deepEqual(flData.payments.totals_by_currency, {});
+    assert.equal(flData.sample_sufficiency.min_sample_size, 5);
+    assert.equal(fs.existsSync(path.join(ws, 'logs', 'freelance', 'mission-control.json')), false);
+    const mk = await client.request('tools/call', { name: 'veycraft_marketing_summary', arguments: {} });
+    assert.equal(mk.result.isError, undefined);
+    const mkData = JSON.parse(mk.result.content[0].text);
+    assert.equal(mkData.marketing_dir_exists, false);
+    assert.equal(mkData.read_only, true);
+    assert.equal(mkData.min_sample_size, 5);
+    assert.equal(mkData.entities_count, 0);
+    const un = await client.request('tools/call', { name: 'veycraft_unified_next', arguments: {} });
+    assert.equal(un.result.isError, undefined);
+    const unData = JSON.parse(un.result.content[0].text);
+    assert.equal(unData.read_only, true);
+    assert.ok(unData.counts_by_domain);
+    assert.ok(Array.isArray(unData.actions));
+    assert.ok(unData.runtime_capabilities);
+    for (let i = 1; i < unData.actions.length; i++) {
+      assert.ok(unData.actions[i - 1].priority_rank <= unData.actions[i].priority_rank, 'actions must be sorted by priority_rank');
+    }
+    const exit = await client.close();
+    assert.equal(exit.code, 0);
+  } finally {
+    await client.dispose();
+    safeRm(ws);
+  }
+});
+
+test('Wave 1: freelance/marketing/unified tools aggregate populated fixtures (per-currency, MIN_N, UTM, priority sort)', async () => {
+  const ws = createTempWorkspace();
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'veycraft-mcp-home-'));
+  const ts = '2026-12-01T00:00:00.000Z';
+  fs.mkdirSync(path.join(ws, 'logs', 'freelance'), { recursive: true });
+  fs.writeFileSync(path.join(ws, 'logs', 'freelance', 'mission-control.json'), JSON.stringify({
+    schema_version: '1.0', owner_scope: 'owner', created_at: ts, updated_at: ts,
+    opportunities: [
+      { id: 'fopp_111111111111', source_key: 'a', fingerprint: 'upwork::a', title: 'Landing', platform: 'upwork', url: null, category: 'web', description: '', required_skills: [], budget: { type: 'fixed', min: 100, max: 100, currency: 'USD', period: 'project' }, deadline_days: null, deadline_at: null, client_id: null, status: 'shortlisted', rejection_reason: null, lost_reason: null, intelligence: null, status_history: [], provenance: { created_at: ts, updated_at: ts, source: 'test', migrated_from_legacy: false }, notes: '' },
+    ],
+    clients: [],
+    proposals: [
+      { id: 'fprp_222222222222', opportunity_id: 'fopp_111111111111', client_id: null, status: 'ready_for_approval', currency: 'USD', versions: [{ version: 1 }], approval: { required: true, approved: false, approval_payload_sha256: null }, offered_price: 100, deliverables: [], exclusions: [], pricing_model: 'fixed', expected_delivery_days: null, expected_delivery_at: null },
+      { id: 'fprp_333333333333', opportunity_id: 'fopp_111111111111', client_id: null, status: 'submitted', currency: 'EUR', versions: [{ version: 1 }], approval: { required: true, approved: true, approval_payload_sha256: 'a'.repeat(64) }, offered_price: 200, deliverables: [], exclusions: [], pricing_model: 'fixed', expected_delivery_days: null, expected_delivery_at: null },
+    ],
+    conversations: [],
+    projects: [
+      { id: 'fproj_444444444444', opportunity_id: 'fopp_111111111111', proposal_id: 'fprp_333333333333', client_id: null, title: 'Landing', platform: 'upwork', category: 'web', status: 'active', agreement: { scope_summary: 'Build', deliverables: [], exclusions: [], agreed_price: 200, currency: 'EUR', pricing_model: 'fixed', start_at: ts, estimated_delivery_at: null, actual_delivery_at: null, revision_limit: null, terms_notes: '' }, milestones: [], tasks: [], revisions: [], completion_evidence: [], status_history: [], closure: null, created_at: ts, updated_at: ts },
+    ],
+    payments: [
+      { id: 'fpay_555555555555', project_id: 'fproj_444444444444', milestone_id: null, amount: 200, amount_paid: 0, currency: 'EUR', status: 'overdue', bookkeeping_only: true, invoiced_at: ts, due_at: '2026-01-01T00:00:00.000Z', paid_at: null, method_note: '', reference_note: '', created_at: ts, updated_at: ts },
+      { id: 'fpay_666666666666', project_id: 'fproj_444444444444', milestone_id: null, amount: 100, amount_paid: 100, currency: 'USD', status: 'paid', bookkeeping_only: true, invoiced_at: ts, due_at: ts, paid_at: ts, method_note: '', reference_note: '', created_at: ts, updated_at: ts },
+    ],
+  }, null, 2));
+  fs.mkdirSync(path.join(ws, 'logs', 'marketing', 'acme'), { recursive: true });
+  fs.writeFileSync(path.join(ws, 'logs', 'marketing', 'acme', 'campaigns.json'), JSON.stringify({
+    campaigns: [
+      { id: 'c1', platform: 'x', status: 'published', utm_url: 'https://example.com/?utm_source=x&utm_medium=thread&utm_campaign=launch', metrics: { impressions: 100, likes: 5, clicks: 10, replies: 2, signups_or_leads: 1 } },
+      { id: 'c2', platform: 'x', status: 'failed_unconfirmed', utm_url: 'https://example.com/?utm_source=x&utm_medium=thread&utm_campaign=launch', metrics: { impressions: 0, clicks: 3 } },
+      { id: 'c3', platform: 'linkedin', status: 'dry_run_staged', metrics: {} },
+      { id: 'c4', platform: 'linkedin', status: 'draft', metrics: {} },
+    ],
+  }));
+  const client = new McpStdioClient(CLI_PATH, { cwd: ws, env: { VEYCRAFT_HOME: homeDir, CI: '' } });
+  try {
+    await client.request('initialize', { protocolVersion: '2025-06-18', capabilities: {} });
+    client.notify('notifications/initialized');
+    const fl = JSON.parse((await client.request('tools/call', { name: 'veycraft_freelance_summary', arguments: {} })).result.content[0].text);
+    assert.equal(fl.store_exists, true);
+    assert.equal(fl.bookkeeping_only, true);
+    assert.equal(fl.proposals.pending_approval, 1);
+    assert.equal(fl.proposals.awaiting_reply, 1);
+    assert.equal(fl.payments.bookkeeping_only, true);
+    assert.ok(fl.payments.totals_by_currency.EUR, 'EUR totals grouped per currency');
+    assert.ok(fl.payments.totals_by_currency.USD, 'USD totals grouped per currency');
+    assert.equal(fl.payments.totals_by_currency.EUR.total_billed, 200);
+    assert.equal(fl.payments.totals_by_currency.USD.paid, 100);
+    assert.equal(fl.sample_sufficiency.min_sample_size, 5);
+    const mk = JSON.parse((await client.request('tools/call', { name: 'veycraft_marketing_summary', arguments: {} })).result.content[0].text);
+    assert.equal(mk.marketing_dir_exists, true);
+    assert.equal(mk.totals.published, 1);
+    assert.equal(mk.totals.failed_unconfirmed, 1);
+    assert.equal(mk.totals.dry_run_staged, 1);
+    assert.equal(mk.by_platform.x.early_signal_low_n, true);
+    assert.equal(mk.by_platform.x.sufficient, false);
+    assert.equal(mk.utm_metrics.reach.impressions, 100);
+    assert.equal(mk.utm_metrics.conversion.clicks, 13);
+    assert.equal(mk.utm_metrics.by_utm_source.x.clicks, 13);
+    const badSlug = await client.request('tools/call', { name: 'veycraft_marketing_summary', arguments: { entity_slug: '../evil' } });
+    assert.equal(badSlug.error.code, -32602);
+    const un = JSON.parse((await client.request('tools/call', { name: 'veycraft_unified_next', arguments: { limit: 100 } })).result.content[0].text);
+    assert.equal(un.read_only, true);
+    assert.ok(un.actions.length >= 3);
+    for (let i = 1; i < un.actions.length; i++) {
+      assert.ok(un.actions[i - 1].priority_rank <= un.actions[i].priority_rank, 'deterministic priority sort');
+    }
+    assert.ok(un.actions.some((a) => a.domain === 'freelance' && a.code === 'overdue_payment' && a.priority_rank === 1));
+    assert.ok(un.actions.some((a) => a.domain === 'marketing' && a.code === 'failed_unconfirmed_receipt_verification' && a.priority_rank === 1));
     const exit = await client.close();
     assert.equal(exit.code, 0);
   } finally {

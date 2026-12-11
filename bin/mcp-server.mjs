@@ -22,9 +22,17 @@ import {
   summarizeCareerWorkspace,
   runCareerAnalyticsForWorkspace,
   computeCareerWorkflowQueue,
+  MIN_SAMPLE_SIZE,
 } from './career-intelligence.mjs';
 import { evaluateUniversalRuntime } from './runtime-capabilities.mjs';
-import { isObj } from './fs-safety.mjs';
+import { isObj, isWithinDir, refuseSymlink } from './fs-safety.mjs';
+import {
+  loadFreelanceStore,
+  summarizeFreelanceWorkspace,
+  listPendingFollowUps,
+  FREELANCE_STORE_REL,
+} from './freelance-store.mjs';
+import { computeFreelanceAnalytics } from './freelance-delivery.mjs';
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 export const MAX_LINE_BYTES = 2 * 1024 * 1024; // 2 MB per JSON-RPC frame
@@ -326,6 +334,87 @@ export const TOOL_DEFINITIONS = Object.freeze([
     },
     annotations: READ_ONLY_ANNOTATIONS,
   },
+  {
+    name: 'veycraft_freelance_summary',
+    title: 'Veycraft Freelance Mission Control Summary (Offline)',
+    description: 'Read aggregate local Freelance Mission Control metrics (opportunities, proposals, projects, bookkeeping payments and follow-ups) strictly offline without mutating files or making network calls. Use for freelance pipeline and bookkeeping overview. Do NOT use for payment processing, sending proposals, or cross-currency conversion (payments are bookkeeping_only).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        include_analytics: { type: 'boolean', description: 'Include optional offline freelance analytics (defaults to true).' },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        store_exists: { type: 'boolean', description: 'True when logs/freelance/mission-control.json exists.' },
+        bookkeeping_only: { type: 'boolean', description: 'Always true; payments are local records only.' },
+        read_only: { type: 'boolean', description: 'Always true; this tool never writes files.' },
+        opportunities: { type: 'object', description: 'Opportunity count and status breakdown.' },
+        proposals: { type: 'object', description: 'Pending approval and awaiting reply proposal counts.' },
+        active_contracts: { type: 'object', description: 'Active and completed engagement counts.' },
+        payments: { type: 'object', description: 'Bookkeeping payment totals grouped per currency.' },
+        follow_ups: { type: 'array', items: { type: 'object' }, description: 'Pending client follow-ups.' },
+        sample_sufficiency: { type: 'object', description: 'MIN_N=5 sample sufficiency guardrail flags.' },
+      },
+      additionalProperties: true,
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+  {
+    name: 'veycraft_marketing_summary',
+    title: 'Veycraft Marketing Campaign Summary (Offline)',
+    description: 'Read aggregate local marketing campaign metrics from logs/marketing/*/campaigns.json strictly offline without mutating files or making network calls. Use for channel and UTM performance overview with MIN_N=5 guardrails. Do NOT use to publish posts, send outreach, or judge low-N channels as conclusive (check sufficient / early_signal_low_n).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        entity_slug: { type: 'string', minLength: 1, maxLength: 120, description: 'Optional single marketing entity slug under logs/marketing/ (path traversal is rejected).' },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        marketing_dir_exists: { type: 'boolean', description: 'True when logs/marketing/ exists.' },
+        read_only: { type: 'boolean', description: 'Always true; this tool never writes files.' },
+        min_sample_size: { type: 'integer', description: 'MIN_N threshold (5) for sufficient channel samples.' },
+        entities_count: { type: 'integer', description: 'Number of marketing entities scanned.' },
+        totals: { type: 'object', description: 'Aggregate published, staged/draft, and failed_unconfirmed counts.' },
+        by_platform: { type: 'object', description: 'Per-platform counts with MIN_N sufficiency flags.' },
+        utm_metrics: { type: 'object', description: 'Reach vs conversion metrics and UTM breakdowns.' },
+      },
+      additionalProperties: true,
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+  {
+    name: 'veycraft_unified_next',
+    title: 'Veycraft Unified Next Actions (Jobs + Freelance + Marketing)',
+    description: 'Aggregate deterministically prioritized next actions across jobs, freelance, and marketing domains from local logs strictly offline without mutating files or making network calls. Use to decide the single next thing to act on. Do NOT use for aggregate statistics alone (use veycraft_career_summary, veycraft_freelance_summary, or veycraft_marketing_summary instead).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        job_id: { type: 'string', description: 'Optional job ID to scope unified next actions.' },
+        persona_id: { type: 'string', description: 'Optional persona ID filter.' },
+        language: { type: 'string', description: 'Optional language code: "en" or "ar" (defaults to en).', enum: ['en', 'ar'] },
+        limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Maximum actions to return (1..100, defaults to 50).' },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        read_only: { type: 'boolean', description: 'Always true; this tool never writes files.' },
+        counts_by_domain: { type: 'object', description: 'Action counts per domain (jobs, freelance, marketing).' },
+        blockers: { type: 'array', items: { type: 'object' }, description: 'Detected blockers requiring owner input.' },
+        actions: { type: 'array', items: { type: 'object' }, description: 'Deterministically sorted actions by priority_rank (1 highest).' },
+        runtime_capabilities: { type: 'object', description: 'Read-only Universal Runtime capability contract & adaptive guidance.' },
+      },
+      additionalProperties: true,
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
 ]);
 
 class JsonRpcError extends Error {
@@ -405,6 +494,453 @@ function resolveStaticRepoFile(relPath, { root, source }) {
     }
   }
   throw new JsonRpcError(JSON_RPC_ERRORS.INTERNAL_ERROR, `Resource file missing: ${relPath}`);
+}
+
+function emptyFreelanceSummary() {
+  return {
+    store_exists: false,
+    store_rel: FREELANCE_STORE_REL,
+    bookkeeping_only: true,
+    read_only: true,
+    opportunities: { total: 0, by_status: {} },
+    proposals: { total: 0, pending_approval: 0, awaiting_reply: 0, by_status: {} },
+    active_contracts: { total: 0, active: 0, completed: 0, by_status: {} },
+    payments: { bookkeeping_only: true, total_records: 0, totals_by_currency: {} },
+    follow_ups: [],
+    sample_sufficiency: { min_sample_size: MIN_SAMPLE_SIZE, submitted_n: 0, sufficient: false },
+    analytics: null,
+  };
+}
+
+function countByStatus(items) {
+  const out = {};
+  for (const item of items || []) {
+    const s = String(item.status || 'unknown');
+    out[s] = (out[s] || 0) + 1;
+  }
+  return out;
+}
+
+function paymentsByCurrency(store) {
+  const totals = {};
+  const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  for (const py of store.payments || []) {
+    if (py.status === 'cancelled') continue;
+    const cur = String(py.currency || 'USD');
+    if (!totals[cur]) totals[cur] = { total_billed: 0, paid: 0, outstanding: 0, overdue: 0, scheduled: 0 };
+    const b = totals[cur];
+    b.total_billed = round(b.total_billed + (py.amount || 0));
+    b.paid = round(b.paid + (py.amount_paid || 0));
+    const rem = round(Math.max(0, (py.amount || 0) - (py.amount_paid || 0)));
+    b.outstanding = round(b.outstanding + rem);
+    if (py.status === 'overdue') b.overdue = round(b.overdue + rem);
+    if (py.status === 'scheduled') b.scheduled = round(b.scheduled + rem);
+  }
+  return totals;
+}
+
+function buildFreelanceSummary(root, { home, includeAnalytics = true } = {}) {
+  const resolvedRoot = path.resolve(root);
+  const storePath = path.join(resolvedRoot, FREELANCE_STORE_REL);
+  if (!fs.existsSync(storePath)) return emptyFreelanceSummary();
+  const { exists, store } = loadFreelanceStore(resolvedRoot, { home, allowEmpty: true });
+  if (!exists) return emptyFreelanceSummary();
+  const workspace = summarizeFreelanceWorkspace(resolvedRoot, { home });
+  const followUps = listPendingFollowUps(resolvedRoot, { home });
+  let analytics = null;
+  let totalsByCurrency = paymentsByCurrency(store);
+  let submittedN = (store.proposals || []).filter((p) => ['submitted', 'shortlisted', 'negotiating', 'accepted', 'rejected', 'withdrawn', 'expired'].includes(p.status)).length;
+  if (includeAnalytics) {
+    const computed = computeFreelanceAnalytics(resolvedRoot, { home, write: false });
+    analytics = computed.analytics;
+    if (analytics?.recorded_facts?.financials_by_currency) {
+      totalsByCurrency = {};
+      for (const [cur, fin] of Object.entries(analytics.recorded_facts.financials_by_currency)) {
+        totalsByCurrency[cur] = {
+          total_billed: fin.total_billed ?? 0,
+          paid: fin.revenue_received_paid ?? 0,
+          outstanding: fin.outstanding_balance ?? 0,
+          overdue: fin.overdue_balance ?? 0,
+          agreed_project_value_total: fin.agreed_project_value_total ?? 0,
+          bookkeeping_only: true,
+        };
+      }
+    }
+    submittedN = analytics?.sample_sufficiency?.submitted_n ?? submittedN;
+  }
+  const proposalsByStatus = countByStatus(store.proposals);
+  const pendingApproval = ['draft', 'ready_for_approval', 'approved'].reduce((n, s) => n + (proposalsByStatus[s] || 0), 0);
+  const awaitingReply = ['submitted', 'shortlisted', 'negotiating'].reduce((n, s) => n + (proposalsByStatus[s] || 0), 0);
+  const projectsByStatus = countByStatus(store.projects);
+  const activeProjects = (store.projects || []).filter((p) => ['onboarding', 'active', 'in_review', 'revision_requested', 'delivered', 'on_hold'].includes(p.status)).length;
+  return {
+    store_exists: true,
+    store_rel: FREELANCE_STORE_REL,
+    bookkeeping_only: true,
+    read_only: true,
+    opportunities: { total: store.opportunities.length, by_status: countByStatus(store.opportunities) },
+    proposals: { total: store.proposals.length, pending_approval: pendingApproval, awaiting_reply: awaitingReply, by_status: proposalsByStatus },
+    active_contracts: { total: store.projects.length, active: activeProjects, completed: projectsByStatus.completed || 0, by_status: projectsByStatus },
+    payments: { bookkeeping_only: true, total_records: store.payments.length, totals_by_currency: totalsByCurrency },
+    follow_ups: followUps,
+    sample_sufficiency: {
+      min_sample_size: MIN_SAMPLE_SIZE,
+      min_n: MIN_SAMPLE_SIZE,
+      submitted_n: submittedN,
+      sufficient: submittedN >= MIN_SAMPLE_SIZE,
+    },
+    summary: workspace,
+    analytics,
+  };
+}
+
+function marketingCampaignsFromFile(filePath) {
+  const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  if (Array.isArray(parsed)) return parsed;
+  if (isObj(parsed) && Array.isArray(parsed.campaigns)) return parsed.campaigns;
+  return [];
+}
+
+function numMetric(campaign, key) {
+  const m = isObj(campaign.metrics) ? campaign.metrics : {};
+  const v = m[key] !== undefined ? m[key] : campaign[key];
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function utmParam(campaign, key) {
+  const raw = String(campaign.utm_url || campaign.url || '');
+  if (!raw) return null;
+  try {
+    const u = new URL(raw, 'https://example.invalid');
+    return u.searchParams.get(key) || null;
+  } catch {
+    return null;
+  }
+}
+
+function buildMarketingSummary(root, { home, entitySlug = null } = {}) {
+  const resolvedRoot = path.resolve(root);
+  if (entitySlug !== null && entitySlug !== undefined && entitySlug !== '') {
+    const slug = String(entitySlug);
+    if (slug.includes('..') || slug.includes('/') || slug.includes('\\') || slug.includes('%') || slug.includes('\0') || slug.includes(':')) {
+      throw new JsonRpcError(JSON_RPC_ERRORS.INVALID_PARAMS, `Invalid entity_slug: "${slug}".`);
+    }
+  }
+  const marketingDir = path.join(resolvedRoot, 'logs', 'marketing');
+  const emptyTotals = { total: 0, published: 0, draft: 0, scheduled: 0, dry_run_staged: 0, staged: 0, failed_unconfirmed: 0 };
+  if (!fs.existsSync(marketingDir)) {
+    return {
+      marketing_dir_exists: false,
+      read_only: true,
+      min_sample_size: MIN_SAMPLE_SIZE,
+      min_n: MIN_SAMPLE_SIZE,
+      entities_count: 0,
+      entities: [],
+      totals: { ...emptyTotals },
+      by_platform: {},
+      utm_metrics: {
+        reach: { impressions: 0, likes: 0 },
+        conversion: { clicks: 0, replies: 0, signups_or_leads: 0 },
+        by_utm_source: {},
+        by_utm_medium: {},
+        by_utm_campaign: {},
+      },
+    };
+  }
+  refuseSymlink(marketingDir, resolvedRoot, home);
+  let entityDirs = [];
+  if (entitySlug) {
+    const dir = path.join(marketingDir, String(entitySlug));
+    if (!isWithinDir(dir, marketingDir)) {
+      throw new JsonRpcError(JSON_RPC_ERRORS.INVALID_PARAMS, `Invalid entity_slug: "${entitySlug}".`);
+    }
+    if (fs.existsSync(dir)) entityDirs = [dir];
+  } else {
+    entityDirs = fs.readdirSync(marketingDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => path.join(marketingDir, e.name))
+      .sort();
+  }
+  const byPlatform = {};
+  const totals = { ...emptyTotals };
+  const entities = [];
+  const reach = { impressions: 0, likes: 0 };
+  const conversion = { clicks: 0, replies: 0, signups_or_leads: 0 };
+  const byUtmSource = {};
+  const byUtmMedium = {};
+  const byUtmCampaign = {};
+  const bumpUtm = (map, key, c) => {
+    if (!key) return;
+    if (!map[key]) map[key] = { impressions: 0, likes: 0, clicks: 0, replies: 0, signups_or_leads: 0, campaigns: 0 };
+    const b = map[key];
+    b.impressions += numMetric(c, 'impressions');
+    b.likes += numMetric(c, 'likes');
+    b.clicks += numMetric(c, 'clicks');
+    b.replies += numMetric(c, 'replies');
+    b.signups_or_leads += numMetric(c, 'signups_or_leads');
+    b.campaigns += 1;
+  };
+  for (const entityDir of entityDirs) {
+    if (!isWithinDir(entityDir, marketingDir)) continue;
+    refuseSymlink(entityDir, resolvedRoot, home);
+    const slug = path.basename(entityDir);
+    const campaignsPath = path.join(entityDir, 'campaigns.json');
+    let campaigns = [];
+    if (fs.existsSync(campaignsPath)) {
+      if (!isWithinDir(campaignsPath, marketingDir)) continue;
+      refuseSymlink(campaignsPath, resolvedRoot, home);
+      try {
+        campaigns = marketingCampaignsFromFile(campaignsPath);
+      } catch {
+        campaigns = [];
+      }
+    }
+    const entityTotals = { total: campaigns.length, published: 0, draft: 0, scheduled: 0, dry_run_staged: 0, staged: 0, failed_unconfirmed: 0 };
+    for (const c of campaigns) {
+      if (!isObj(c)) continue;
+      const status = String(c.status || 'draft');
+      const platform = String(c.platform || 'unknown') || 'unknown';
+      if (!byPlatform[platform]) {
+        byPlatform[platform] = {
+          platform, total: 0, published: 0, published_count: 0, draft: 0, scheduled: 0, dry_run_staged: 0, staged: 0, failed_unconfirmed: 0,
+          sufficient: false, early_signal_low_n: true, signal: 'early_signal_low_n',
+        };
+      }
+      const bp = byPlatform[platform];
+      bp.total += 1;
+      totals.total += 1;
+      entityTotals.total = entityTotals.total; // already counted
+      if (status === 'published') { bp.published += 1; bp.published_count += 1; totals.published += 1; entityTotals.published += 1; }
+      else if (status === 'draft') { bp.draft += 1; bp.staged += 1; totals.draft += 1; totals.staged += 1; entityTotals.draft += 1; entityTotals.staged += 1; }
+      else if (status === 'scheduled') { bp.scheduled += 1; bp.staged += 1; totals.scheduled += 1; totals.staged += 1; entityTotals.scheduled += 1; entityTotals.staged += 1; }
+      else if (status === 'dry_run_staged') { bp.dry_run_staged += 1; bp.staged += 1; totals.dry_run_staged += 1; totals.staged += 1; entityTotals.dry_run_staged += 1; entityTotals.staged += 1; }
+      else if (status === 'failed_unconfirmed') { bp.failed_unconfirmed += 1; totals.failed_unconfirmed += 1; entityTotals.failed_unconfirmed += 1; }
+      reach.impressions += numMetric(c, 'impressions');
+      reach.likes += numMetric(c, 'likes');
+      conversion.clicks += numMetric(c, 'clicks');
+      conversion.replies += numMetric(c, 'replies');
+      conversion.signups_or_leads += numMetric(c, 'signups_or_leads');
+      bumpUtm(byUtmSource, utmParam(c, 'utm_source'), c);
+      bumpUtm(byUtmMedium, utmParam(c, 'utm_medium'), c);
+      bumpUtm(byUtmCampaign, utmParam(c, 'utm_campaign'), c);
+    }
+    entities.push({ entity_slug: slug, ...entityTotals, campaigns_count: campaigns.length });
+  }
+  for (const bp of Object.values(byPlatform)) {
+    bp.sufficient = bp.published_count >= MIN_SAMPLE_SIZE;
+    bp.early_signal_low_n = !bp.sufficient;
+    bp.signal = bp.sufficient ? 'sufficient' : 'early_signal_low_n';
+  }
+  return {
+    marketing_dir_exists: true,
+    read_only: true,
+    min_sample_size: MIN_SAMPLE_SIZE,
+    min_n: MIN_SAMPLE_SIZE,
+    entities_count: entities.length,
+    entities,
+    totals,
+    by_platform: byPlatform,
+    utm_metrics: {
+      reach,
+      conversion,
+      impressions: reach.impressions,
+      likes: reach.likes,
+      clicks: conversion.clicks,
+      replies: conversion.replies,
+      signups_or_leads: conversion.signups_or_leads,
+      by_utm_source: byUtmSource,
+      by_utm_medium: byUtmMedium,
+      by_utm_campaign: byUtmCampaign,
+    },
+  };
+}
+
+function collectMarketingCampaigns(root, { home } = {}) {
+  const resolvedRoot = path.resolve(root);
+  const marketingDir = path.join(resolvedRoot, 'logs', 'marketing');
+  const out = [];
+  if (!fs.existsSync(marketingDir)) return out;
+  refuseSymlink(marketingDir, resolvedRoot, home);
+  const entityDirs = fs.readdirSync(marketingDir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => path.join(marketingDir, e.name))
+    .sort();
+  for (const entityDir of entityDirs) {
+    if (!isWithinDir(entityDir, marketingDir)) continue;
+    refuseSymlink(entityDir, resolvedRoot, home);
+    const campaignsPath = path.join(entityDir, 'campaigns.json');
+    if (!fs.existsSync(campaignsPath)) continue;
+    refuseSymlink(campaignsPath, resolvedRoot, home);
+    let campaigns = [];
+    try { campaigns = marketingCampaignsFromFile(campaignsPath); } catch { campaigns = []; }
+    for (const c of campaigns) {
+      if (isObj(c)) out.push({ entity_slug: path.basename(entityDir), campaign: c });
+    }
+  }
+  return out;
+}
+
+function buildUnifiedNext(root, { home, source, jobId = null, personaId = null, language = 'en', limit = 50 } = {}) {
+  const resolvedRoot = path.resolve(root);
+  const actions = [];
+  let blockers = [];
+  // Jobs domain
+  try {
+    const queue = computeCareerWorkflowQueue(resolvedRoot, {
+      home,
+      sourceRoot: source,
+      jobId: jobId || null,
+      personaId: personaId || null,
+      language,
+    });
+    blockers = queue.blockers || [];
+    const rankMap = { P0_BLOCKER: 1, P1_ACTIVE_RUN: 1, P2_PREPARATION: 2, P3_POST_APPLY: 3 };
+    for (const a of queue.next_actions || []) {
+      actions.push({
+        domain: 'jobs',
+        priority_rank: rankMap[a.priority] || 4,
+        priority: a.priority,
+        code: a.code,
+        summary: a.summary,
+        recommended_command: a.recommended_command || null,
+        job_id: a.job_id || null,
+        id: a.job_id || a.code,
+      });
+    }
+  } catch {
+    // Career queue failures surface as empty jobs domain; other domains still aggregate.
+  }
+  // Freelance domain
+  const nowMs = Date.now();
+  try {
+    const storePath = path.join(resolvedRoot, FREELANCE_STORE_REL);
+    if (fs.existsSync(storePath)) {
+      const { store } = loadFreelanceStore(resolvedRoot, { home, allowEmpty: true });
+      for (const py of store.payments || []) {
+        const outstanding = Math.max(0, (py.amount || 0) - (py.amount_paid || 0));
+        const isOverduePayment = py.status === 'overdue' || (outstanding > 0 && py.due_at && Date.parse(py.due_at) < nowMs);
+        if (isOverduePayment && py.status !== 'cancelled') {
+          actions.push({
+            domain: 'freelance', priority_rank: 1, priority: 'P1_OVERDUE', code: 'overdue_payment',
+            summary: `Overdue bookkeeping payment ${py.id} (${py.currency} ${outstanding} outstanding) for project ${py.project_id}.`,
+            recommended_command: null, id: py.id, payment_id: py.id, project_id: py.project_id,
+          });
+        }
+      }
+      for (const fu of listPendingFollowUps(resolvedRoot, { home })) {
+        if (fu.overdue) {
+          actions.push({
+            domain: 'freelance', priority_rank: 1, priority: 'P1_OVERDUE', code: 'overdue_follow_up',
+            summary: `Overdue client follow-up for "${fu.opportunity_title || fu.opportunity_id}" (due ${fu.due_at || 'unknown'}).`,
+            recommended_command: null, id: fu.conversation_id, conversation_id: fu.conversation_id, opportunity_id: fu.opportunity_id,
+          });
+        }
+      }
+      for (const p of store.proposals || []) {
+        if (p.status === 'ready_for_approval' || p.status === 'approved') {
+          actions.push({
+            domain: 'freelance', priority_rank: 2, priority: 'P2_APPROVAL', code: 'proposal_awaiting_approve',
+            summary: `Proposal ${p.id} is ${p.status} and awaiting APPROVE before submission.`,
+            recommended_command: null, id: p.id, proposal_id: p.id, opportunity_id: p.opportunity_id,
+          });
+        } else if (p.status === 'draft') {
+          actions.push({
+            domain: 'freelance', priority_rank: 3, priority: 'P3_DRAFT', code: 'draft_proposal',
+            summary: `Draft proposal ${p.id} needs completion/review.`,
+            recommended_command: null, id: p.id, proposal_id: p.id, opportunity_id: p.opportunity_id,
+          });
+        }
+      }
+      for (const pj of store.projects || []) {
+        if (pj.status === 'revision_requested' || pj.status === 'in_review') {
+          actions.push({
+            domain: 'freelance', priority_rank: 2, priority: 'P2_REVIEW', code: `project_${pj.status}`,
+            summary: `Project ${pj.id} is ${pj.status} and needs owner/client action.`,
+            recommended_command: null, id: pj.id, project_id: pj.id,
+          });
+        }
+      }
+      for (const o of store.opportunities || []) {
+        if (o.status === 'shortlisted') {
+          actions.push({
+            domain: 'freelance', priority_rank: 3, priority: 'P3_SHORTLISTED', code: 'shortlisted_opportunity',
+            summary: `Shortlisted opportunity ${o.id} ("${o.title}") awaits proposal drafting.`,
+            recommended_command: null, id: o.id, opportunity_id: o.id,
+          });
+        }
+      }
+    }
+  } catch {
+    // Freelance aggregation is best-effort when store is corrupt; jobs/marketing still return.
+  }
+  // Marketing domain
+  try {
+    const marketing = buildMarketingSummary(resolvedRoot, { home });
+    for (const { campaign, entity_slug: slug } of collectMarketingCampaigns(resolvedRoot, { home })) {
+      const status = String(campaign.status || 'draft');
+      const cid = String(campaign.id || campaign.title || slug);
+      if (status === 'failed_unconfirmed') {
+        actions.push({
+          domain: 'marketing', priority_rank: 1, priority: 'P1_RECEIPT', code: 'failed_unconfirmed_receipt_verification',
+          summary: `Marketing post ${cid} (${slug}/${campaign.platform || 'unknown'}) is failed_unconfirmed and needs receipt verification.`,
+          recommended_command: null, id: cid, campaign_id: cid, entity_slug: slug, platform: campaign.platform || null,
+        });
+      } else if (status === 'dry_run_staged' || status === 'scheduled') {
+        actions.push({
+          domain: 'marketing', priority_rank: 2, priority: 'P2_APPROVE_PUBLISH', code: 'awaiting_approve_publish',
+          summary: `Marketing post ${cid} (${slug}/${campaign.platform || 'unknown'}) is ${status} and awaiting APPROVE PUBLISH.`,
+          recommended_command: null, id: cid, campaign_id: cid, entity_slug: slug, platform: campaign.platform || null,
+        });
+      } else if (status === 'draft') {
+        actions.push({
+          domain: 'marketing', priority_rank: 3, priority: 'P3_DRAFT', code: 'draft_campaign',
+          summary: `Draft marketing post ${cid} (${slug}/${campaign.platform || 'unknown'}) needs completion.`,
+          recommended_command: null, id: cid, campaign_id: cid, entity_slug: slug, platform: campaign.platform || null,
+        });
+      }
+    }
+    for (const [platform, bp] of Object.entries(marketing.by_platform || {})) {
+      if (bp.published_count > 0 && bp.published_count < MIN_SAMPLE_SIZE) {
+        actions.push({
+          domain: 'marketing', priority_rank: 4, priority: 'P4_LOW_N', code: 'published_below_min_n',
+          summary: `Published channel "${platform}" has ${bp.published_count} published post(s), below MIN_N=${MIN_SAMPLE_SIZE} (early_signal_low_n).`,
+          recommended_command: null, id: `platform:${platform}`, platform,
+        });
+      }
+    }
+  } catch {
+    // Marketing aggregation is best-effort.
+  }
+  actions.sort((a, b) =>
+    (a.priority_rank - b.priority_rank)
+    || String(a.domain).localeCompare(String(b.domain))
+    || String(a.code).localeCompare(String(b.code))
+    || String(a.id || '').localeCompare(String(b.id || ''))
+    || String(a.summary || '').localeCompare(String(b.summary || '')));
+  const lim = Number.isInteger(limit) && limit >= 1 && limit <= 100 ? limit : 50;
+  const sliced = actions.slice(0, lim);
+  const countsByDomain = { jobs: 0, freelance: 0, marketing: 0 };
+  for (const a of sliced) {
+    if (countsByDomain[a.domain] !== undefined) countsByDomain[a.domain] += 1;
+  }
+  const runtimeCapabilities = evaluateUniversalRuntime({
+    root: resolvedRoot,
+    home,
+    env: process.env,
+    platform: process.platform,
+    hostCapabilities: null,
+    stage: 'startup',
+    lang: language === 'ar' ? 'ar' : 'en',
+  });
+  return {
+    read_only: true,
+    counts_by_domain: countsByDomain,
+    total_actions: actions.length,
+    blockers,
+    actions: sliced,
+    runtime_capabilities: runtimeCapabilities,
+  };
 }
 
 export function createMcpDispatcher({
@@ -512,6 +1048,25 @@ export function createMcpDispatcher({
           runtime_capabilities: runtimeCapabilities,
         };
       }
+      case 'veycraft_freelance_summary':
+        return buildFreelanceSummary(workspaceRoot, {
+          home,
+          includeAnalytics: args.include_analytics !== false,
+        });
+      case 'veycraft_marketing_summary':
+        return buildMarketingSummary(workspaceRoot, {
+          home,
+          entitySlug: args.entity_slug || null,
+        });
+      case 'veycraft_unified_next':
+        return buildUnifiedNext(workspaceRoot, {
+          home,
+          source: packageSource,
+          jobId: args.job_id || null,
+          personaId: args.persona_id || null,
+          language: args.language || 'en',
+          limit: args.limit !== undefined ? args.limit : 50,
+        });
       case 'veycraft_get_skill':
         return readSkillByName(args.name, {
           root: workspaceRoot,
