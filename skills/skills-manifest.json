@@ -935,6 +935,58 @@
       "path": "skills/ats/workday.md"
     },
     {
+      "name": "workable",
+      "version": "1.0.0",
+      "category": "ats",
+      "description": "Load when an application's final HTTPS hostname is apply.workable.com (Workable) and the hosted form must be filled, reviewed, and approval-gated safely.",
+      "triggers": [
+        "final hostname apply.workable.com",
+        "fill-and-apply routes to workable"
+      ],
+      "requires_mcp": [
+        "playwright"
+      ],
+      "preconditions": [
+        "readiness gates passed, context loaded, and tailored CV PDF verified",
+        "employer and role on the Workable page match the posting"
+      ],
+      "requires_skills": [
+        "fill-and-apply"
+      ],
+      "verification": [
+        "workable:<shortcode> or ATS URL stored in notes for duplicate checks",
+        "resume upload verified by filename after auto-parse finishes",
+        "Live DOM Read-Back reviewed before final Submit; receipt text/URL observed after submit, else needs_review"
+      ],
+      "path": "skills/ats/workable.md"
+    },
+    {
+      "name": "keka",
+      "version": "1.0.0",
+      "category": "ats",
+      "description": "Load when an application's final HTTPS hostname is *.keka.com (Keka Hire) and the hosted form must be filled, reviewed, and handed off safely at CAPTCHA/Submit.",
+      "triggers": [
+        "final hostname keka.com",
+        "fill-and-apply routes to keka"
+      ],
+      "requires_mcp": [
+        "playwright"
+      ],
+      "preconditions": [
+        "readiness gates passed, context loaded, and tailored CV PDF verified",
+        "employer and role on the Keka page match the posting"
+      ],
+      "requires_skills": [
+        "fill-and-apply"
+      ],
+      "verification": [
+        "keka:<jobId> or ATS URL stored in notes for duplicate checks",
+        "resume upload verified by filename and native alert dialogs handled cleanly",
+        "paused at CAPTCHA and Apply Now for human completion; receipt observed before applied"
+      ],
+      "path": "skills/ats/keka.md"
+    },
+    {
       "name": "company-due-diligence",
       "version": "1.0.0",
       "category": "core",

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Workable ATS Mock — NorthStar Health</title>
+</head>
+<body data-platform="workable" data-synthetic-host="apply.workable.example">
+  <main>
+    <h1>Frontend Engineer, New Grad — NorthStar Health</h1>
+    <form id="workable-form" action="#submitted" method="post">
+      <label for="wk-resume">Resume / CV (PDF) *</label>
+      <input id="wk-resume" name="resume" type="file" accept=".pdf,.docx" required />
+
+      <label for="wk-first-name">First name *</label>
+      <input id="wk-first-name" name="firstname" type="text" required />
+
+      <label for="wk-last-name">Last name *</label>
+      <input id="wk-last-name" name="lastname" type="text" required />
+
+      <label for="wk-email">Email *</label>
+      <input id="wk-email" name="email" type="email" required />
+
+      <label for="wk-phone">Phone *</label>
+      <input id="wk-phone" name="phone" type="tel" required />
+
+      <label for="wk-salary">What are your salary expectations? Please include amount and currency *</label>
+      <input id="wk-salary" name="salary_expectations" type="text" required />
+
+      <label for="wk-linkedin">LinkedIn profile *</label>
+      <input id="wk-linkedin" name="linkedin_url" type="url" required />
+
+      <label for="wk-github">GitHub or portfolio link</label>
+      <input id="wk-github" name="github_url" type="url" />
+
+      <fieldset data-screening="visa-sponsorship">
+        <legend>Will you now or in the future require visa sponsorship? *</legend>
+        <label><input type="radio" name="visa_sponsorship" value="yes" required /> YES</label>
+        <label><input type="radio" name="visa_sponsorship" value="no" required /> NO</label>
+      </fieldset>
+
+      <label for="wk-references">Upload 2-3 professional references (PDF)</label>
+      <input id="wk-references" name="references" type="file" accept=".pdf" />
+
+      <div aria-hidden="true" style="display:none">
+        <label for="website_url_honeypot">Leave this field blank if you are human</label>
+        <input id="website_url_honeypot" name="website_url_honeypot" type="text" />
+      </div>
+
+      <label for="eeo_gender">Voluntary Self-Identification (EEO)</label>
+      <select id="eeo_gender" name="eeo_gender">
+        <option value="decline">Decline to self-identify</option>
+      </select>
+
+      <button type="submit">Submit application</button>
+    </form>
+  </main>
+</body>
+</html>

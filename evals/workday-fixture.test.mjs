@@ -254,12 +254,12 @@ test('7. Dynamic proof output includes Workday without label clipping & preserve
     const svg = fs.readFileSync(path.join(tmp, 'logs', 'exports', 'proof-card.svg'), 'utf8');
     const md = fs.readFileSync(path.join(tmp, 'logs', 'exports', 'proof-card.md'), 'utf8');
 
-    assert.match(svg, /Ashby · Greenhouse · Lever · Workday/);
+    assert.match(svg, /Ashby · Greenhouse · Keka · Lever · Workable · Workday/);
     assert.match(md, /Workday/);
     assert.match(svg, />20\/20</, 'EVAL-01..20 baseline count must remain 20/20');
 
     // Verify responsive font-size prevents clipping inside the 182px fourth metric card
-    const labelMatch = svg.match(/<text\b[^>]*font-size="([0-9.]+)"[^>]*>Ashby · Greenhouse · Lever · Workday<\/text>/);
+    const labelMatch = svg.match(/<text\b[^>]*font-size="([0-9.]+)"[^>]*>Ashby · Greenhouse · Keka · Lever · Workable · Workday<\/text>/);
     assert.ok(labelMatch, 'Missing dynamic ATS fixture label text element in proof-card.svg');
     assert.ok(Number(labelMatch[1]) <= 9.5, `Expected responsive font-size <= 9.5 to prevent clipping, got ${labelMatch[1]}`);
   } finally {

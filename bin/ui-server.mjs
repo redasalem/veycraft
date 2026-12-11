@@ -50,6 +50,9 @@ import {
   updateApplicationFollowUp,
 } from './post-submit.mjs';
 import { isObj } from './fs-safety.mjs';
+import { computeOutcomeCalibration, MIN_SAMPLE_SIZE } from './outcome-calibration.mjs';
+import { summarizeFreelanceWorkspace } from './freelance-store.mjs';
+import { computeFreelanceAnalytics } from './freelance-delivery.mjs';
 
 export const LOOPBACK_HOST = '127.0.0.1';
 export const DEFAULT_UI_PORT = 4310;
@@ -496,6 +499,54 @@ export async function startUiServer({
       }
 
       // 5. Read-only GET /api/* endpoints
+      if (pathname === '/api/calibration') {
+        if (method !== 'GET' && method !== 'HEAD') {
+          sendJson(res, 405, { ok: false, error: { code: 'method_not_allowed', message: 'Method not allowed.' } }, { extraHeaders: { Allow: 'GET, HEAD' } });
+          return;
+        }
+        let calibration;
+        try {
+          calibration = computeOutcomeCalibration({ root: workspaceRoot, home });
+        } catch (err) {
+          throw new HttpApiError(422, 'calibration_failed', err && err.message ? String(err.message) : 'Failed computing outcome calibration.');
+        }
+        sendJson(res, 200, { ok: true, calibration }, { isHead });
+        return;
+      }
+
+      if (pathname === '/api/freelance') {
+        if (method !== 'GET' && method !== 'HEAD') {
+          sendJson(res, 405, { ok: false, error: { code: 'method_not_allowed', message: 'Method not allowed.' } }, { extraHeaders: { Allow: 'GET, HEAD' } });
+          return;
+        }
+        let summary;
+        let analytics;
+        try {
+          summary = summarizeFreelanceWorkspace(workspaceRoot, { home });
+          analytics = computeFreelanceAnalytics(workspaceRoot, { home, write: false }).analytics;
+        } catch (err) {
+          throw new HttpApiError(422, 'freelance_failed', err && err.message ? String(err.message) : 'Failed computing freelance summary.');
+        }
+        sendJson(res, 200, { ok: true, bookkeeping_only: true, summary, analytics }, { isHead });
+        return;
+      }
+
+      if (pathname === '/api/marketing') {
+        if (method !== 'GET' && method !== 'HEAD') {
+          sendJson(res, 405, { ok: false, error: { code: 'method_not_allowed', message: 'Method not allowed.' } }, { extraHeaders: { Allow: 'GET, HEAD' } });
+          return;
+        }
+        let calibration;
+        try {
+          calibration = computeOutcomeCalibration({ root: workspaceRoot, home });
+        } catch (err) {
+          throw new HttpApiError(422, 'marketing_failed', err && err.message ? String(err.message) : 'Failed computing marketing summary.');
+        }
+        const marketing = calibration.domains?.marketing || null;
+        sendJson(res, 200, { ok: true, min_sample_size: MIN_SAMPLE_SIZE, marketing }, { isHead });
+        return;
+      }
+
       if (pathname === '/api/overview') {
         if (method !== 'GET' && method !== 'HEAD') {
           sendJson(res, 405, { ok: false, error: { code: 'method_not_allowed', message: 'Method not allowed.' } }, { extraHeaders: { Allow: 'GET, HEAD' } });

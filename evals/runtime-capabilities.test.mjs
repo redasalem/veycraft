@@ -1090,13 +1090,13 @@ test('Phase 3: Full Cases A-G real guidance outputs (Arabic & English) across Wi
   assert.equal(caseG.guidance.can_submit, false);
 });
 
-test('Phase 3: MCP preserves exact 8 tools & 3 resources while additively enriching veycraft_doctor and veycraft_career_next', async () => {
+test('Phase 3: MCP preserves exact 11 tools & 3 resources while additively enriching veycraft_doctor and veycraft_career_next', async () => {
   const dispatcher = createMcpDispatcher({ root: REPO_ROOT, source: REPO_ROOT });
 
-  // 1. Exact 8 tools unchanged
+  // 1. Exact 11 tools (8 original + 3 Wave-1 offline summaries)
   const toolsRes = await dispatcher.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
-  assert.equal(toolsRes.result.tools.length, 8);
-  assert.equal(TOOL_DEFINITIONS.length, 8);
+  assert.equal(toolsRes.result.tools.length, 11);
+  assert.equal(TOOL_DEFINITIONS.length, 11);
   assert.deepEqual(
     toolsRes.result.tools.map(t => t.name),
     [
@@ -1108,6 +1108,9 @@ test('Phase 3: MCP preserves exact 8 tools & 3 resources while additively enrich
       'veycraft_career_summary',
       'veycraft_career_next',
       'veycraft_get_skill',
+      'veycraft_freelance_summary',
+      'veycraft_marketing_summary',
+      'veycraft_unified_next',
     ],
   );
 

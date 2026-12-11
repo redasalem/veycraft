@@ -757,6 +757,18 @@ function scaffoldFrom(srcRoot, targetRoot, { isUpdate = false, ide = 'all' } = {
   refuseSymlink(targetRoot);
   fs.mkdirSync(targetRoot, { recursive: true });
 
+  // Scaffold the v3.6.0 runtime modules imported by guided-fill/freelance-cli/gmail-intel/ui-server
+  // so initialized projects (and their evals/) can resolve bin/*.mjs imports offline.
+  const SCAFFOLD_BIN_FILES = ['answer-bank.mjs', 'freelance-delivery.mjs', 'interview-prep.mjs', 'outcome-calibration.mjs'];
+  for (const name of SCAFFOLD_BIN_FILES) {
+    const s = path.join(srcRoot, 'bin', name);
+    if (fs.existsSync(s)) {
+      const d = path.join(targetRoot, 'bin', name);
+      fs.mkdirSync(path.dirname(d), { recursive: true });
+      writeAtomic(d, fs.readFileSync(s), { preserve: true });
+    }
+  }
+
   // Copy/refresh playbooks & templates (preserve config/guardrails.yaml on existing installs, always refresh config/invariants.txt)
   for (const dir of SCAFFOLD_DIRS) {
     copyTree(path.join(srcRoot, dir), path.join(targetRoot, dir), {

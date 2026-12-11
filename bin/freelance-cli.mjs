@@ -28,6 +28,7 @@ import {
   migrateLegacyFreelanceTracker,
   recoverFreelanceStore,
   summarizeFreelanceWorkspace,
+  loadFreelanceStore,
 } from './freelance-store.mjs';
 import {
   evaluateFreelanceOpportunity,
@@ -52,6 +53,10 @@ import {
   listPayments,
   computeFreelanceAnalytics,
   renderFreelanceReportMarkdown,
+  generateFreelanceInvoiceData,
+  exportFreelanceInvoice,
+  generateFreelanceCaseStudy,
+  exportFreelanceCaseStudy,
 } from './freelance-delivery.mjs';
 
 const BOOL_FLAGS = new Set([
@@ -198,6 +203,8 @@ export function getFreelanceHelpLines() {
     'Business Analytics & Reports (Bookkeeping & Recorded Facts):',
     '  veycraft freelance analytics [--write] [--json]                         Multi-currency revenue, conversion, delivery variance & loss reasons',
     '  veycraft freelance report [--write] [--json]                            Render concise Markdown business report (writes logs/freelance/analytics/ with --write)',
+    '  veycraft freelance invoice (--id <project|payment|milestone_id> | <id>) [--format md|pdf|docx] [--out-dir <dir>] [--json]  Local bookkeeping invoice (no send; preview without --out-dir)',
+    '  veycraft freelance case-study (--id <project|opp_id> | <id>) [--format md|pdf|docx] [--out-dir <dir>] [--json]  Grounded case study from verified evidence only (preview without --out-dir)',
   ];
 }
 
@@ -764,6 +771,36 @@ export function runFreelanceCli(root, rawArgs = [], {
       data: { markdown, analytics, written_files },
       lines: markdown.split('\n'),
     };
+  }
+
+  if (group === 'invoice') {
+    const selectorId = flags['--id'] || flags['--project'] || positional[1] || '';
+    if (!selectorId) throw new Error('Usage: veycraft freelance invoice --id <project|payment|milestone_id> [--format md|pdf|docx] [--out-dir <dir>] [--json]');
+    const { store } = loadFreelanceStore(root, { home, allowEmpty: true });
+    const format = flags['--format'] || 'md';
+    const outDir = flags['--out-dir'] || flags['--out'] || null;
+    if (!outDir) {
+      const data = generateFreelanceInvoiceData(store, { id: selectorId });
+      return { exitCode: 0, json, data, lines: [`Bookkeeping invoice ${data.invoice_number} (${data.currency} billed ${data.totals.total_billed}, paid ${data.totals.total_paid}, outstanding ${data.totals.outstanding}) — preview only; pass --out-dir to export locally.`] };
+    }
+    const data = exportFreelanceInvoice(store, { id: selectorId }, { outputDir: path.resolve(cwd, outDir), boundary: path.resolve(root), formats: [format], home });
+    const writtenPaths = [data.md, data.pdf, data.docx].filter(Boolean);
+    return { exitCode: 0, json, data, lines: [`Bookkeeping invoice ${data.invoice.invoice_number} exported locally: ${writtenPaths.join(', ')} (bookkeeping_only, no send)`] };
+  }
+
+  if (group === 'case-study') {
+    const selectorId = flags['--id'] || flags['--project'] || positional[1] || '';
+    if (!selectorId) throw new Error('Usage: veycraft freelance case-study --id <project|opp_id> [--format md|pdf|docx] [--out-dir <dir>] [--json]');
+    const { store } = loadFreelanceStore(root, { home, allowEmpty: true });
+    const format = flags['--format'] || 'md';
+    const outDir = flags['--out-dir'] || flags['--out'] || null;
+    if (!outDir) {
+      const markdown = generateFreelanceCaseStudy(store, { id: selectorId });
+      return { exitCode: 0, json, data: { markdown }, lines: markdown.split('\n') };
+    }
+    const data = exportFreelanceCaseStudy(store, { id: selectorId }, { outputDir: path.resolve(cwd, outDir), boundary: path.resolve(root), formats: [format], home });
+    const writtenPaths = [data.md, data.pdf, data.docx].filter(Boolean);
+    return { exitCode: 0, json, data, lines: [`Case study exported locally: ${writtenPaths.join(', ')} (grounded evidence only)`] };
   }
 
   throw new Error(`Unknown freelance command "${group}". Run \`veycraft freelance help\` for usage.`);

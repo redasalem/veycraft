@@ -774,7 +774,7 @@ test('11. GitHub CLI Audit, Marketing Polish, Tiered Cleanup & CV Extraction (Sk
 
 test('12. Isolated Portfolio Builder & Multi-CLI Deployer (Skill 29 /build-portfolio, 56 Skills)', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'skills', 'skills-manifest.json'), 'utf8'));
-  assert.equal(manifest.skills.length, 61, `Expected 61 skills in manifest, got ${manifest.skills.length}`);
+  assert.equal(manifest.skills.length, 63, `Expected 63 skills in manifest, got ${manifest.skills.length}`);
   const byName = new Map(manifest.skills.map(s => [s.name, s]));
 
   // 1. Manifest parity & zero 5-gate /daily-run coupling
@@ -939,7 +939,7 @@ test('13. Portfolio Design System Studio, Automated Testing & Bounded Self-Heali
 
 test('14. Dual-Engine LinkedIn Growth, Recruiter Search, Feed Algorithm & Services Funnel (linkedin-growth v3.1.0, 56 Skills)', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'skills', 'skills-manifest.json'), 'utf8'));
-  assert.equal(manifest.skills.length, 61, `Expected 61 skills in manifest, got ${manifest.skills.length}`);
+  assert.equal(manifest.skills.length, 63, `Expected 63 skills in manifest, got ${manifest.skills.length}`);
   const byName = new Map(manifest.skills.map(s => [s.name, s]));
 
   // 1. Manifest parity & zero 5-gate /setup coupling
@@ -1044,7 +1044,7 @@ test('14. Dual-Engine LinkedIn Growth, Recruiter Search, Feed Algorithm & Servic
 
 test('15. Universal No-Clone GitHub CLI Remote Manager & Cross-Model Agent Bridges (Skill 54, 56 Skills)', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'skills', 'skills-manifest.json'), 'utf8'));
-  assert.equal(manifest.skills.length, 61, `Expected 61 skills in manifest, got ${manifest.skills.length}`);
+  assert.equal(manifest.skills.length, 63, `Expected 63 skills in manifest, got ${manifest.skills.length}`);
   const byName = new Map(manifest.skills.map(s => [s.name, s]));
 
   const s54 = byName.get('github-cli-remote-manager');
@@ -1101,7 +1101,7 @@ test('15. Universal No-Clone GitHub CLI Remote Manager & Cross-Model Agent Bridg
 
 test('16. Universal Freelance Service Publisher & Offer Radar Batch Bidder (Skills 55-56, 56 Skills)', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'skills', 'skills-manifest.json'), 'utf8'));
-  assert.equal(manifest.skills.length, 61, `Expected 61 skills in manifest, got ${manifest.skills.length}`);
+  assert.equal(manifest.skills.length, 63, `Expected 63 skills in manifest, got ${manifest.skills.length}`);
   const byName = new Map(manifest.skills.map(s => [s.name, s]));
 
   // 1. Manifest parity & acyclic DAG (zero /setup interrogate-and-onboard coupling)
@@ -1202,7 +1202,7 @@ test('16. Universal Freelance Service Publisher & Offer Radar Batch Bidder (Skil
 
 test('17. Senior Marketing Operations Suite (Skills 57-61, 61 Skills)', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'skills', 'skills-manifest.json'), 'utf8'));
-  assert.equal(manifest.skills.length, 61, `Expected 61 skills in manifest, got ${manifest.skills.length}`);
+  assert.equal(manifest.skills.length, 63, `Expected 63 skills in manifest, got ${manifest.skills.length}`);
   const byName = new Map(manifest.skills.map(s => [s.name, s]));
 
   const marketingSpecs = [

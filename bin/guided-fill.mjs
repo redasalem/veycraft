@@ -43,6 +43,13 @@ import {
   readApplicationState,
   transitionApplicationState,
 } from './application-state.mjs';
+import {
+  buildAnswerIndex,
+  suggestGroundedAnswers,
+  loadAnswerBankForRoot,
+} from './answer-bank.mjs';
+
+export { buildAnswerIndex, suggestGroundedAnswers } from './answer-bank.mjs';
 
 export const GUIDED_FILL_SCHEMA_VERSION = 1;
 export const GUIDED_FILL_STATE_FILENAME = 'guided-fill-state.json';
@@ -597,6 +604,31 @@ export function verifyGuidedFillPreflight(root, {
 }
 
 // ---------------- B. Form Understanding & Field Mapping ----------------
+
+// Optional read-only BM25 suggestion helper for open-ended questions.
+// Returns human-reviewed suggestions only; never auto-fills unverified text.
+export function suggestGuidedFillAnswers(root, question, options = {}) {
+  const opts = isObj(options) ? options : {};
+  const resolvedRoot = root ? path.resolve(root) : null;
+  const loaded = opts.index || opts.resumeFacts
+    ? { index: opts.index || buildAnswerIndex({ root: resolvedRoot, home: opts.home }), resumeFacts: opts.resumeFacts || null }
+    : loadAnswerBankForRoot(resolvedRoot, { home: opts.home });
+  const pkg = isObj(opts.pkg) ? opts.pkg : null;
+  const targetCompany = String(opts.targetCompany || opts.company || pkg?.company || '').trim();
+  const result = suggestGroundedAnswers(question, {
+    index: loaded.index,
+    resumeFacts: loaded.resumeFacts,
+    targetCompany: targetCompany || null,
+    k: opts.k,
+    home: opts.home,
+  });
+  return {
+    ...result,
+    auto_fill_blocked: true,
+    requires_human_review: true,
+    read_only: true,
+  };
+}
 
 function matchSavedQuestionAnswer(labelLower, formAnswers) {
   const qs = Array.isArray(formAnswers?.questions) ? formAnswers.questions : [];

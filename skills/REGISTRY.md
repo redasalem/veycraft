@@ -90,3 +90,5 @@ Read `AGENTS.md`, then use `node ./bin/cli.mjs route "<request>" --json` (or thi
 | ATS | `smartrecruiters` | `jobs.smartrecruiters.com` | `skills/ats/smartrecruiters.md` |
 | ATS | `taleo` | `taleo.net` / `oraclecloud.com` (`manual_apply`) | `skills/ats/taleo.md` |
 | ATS | `workday` | `myworkdayjobs.com` (`manual_apply`) | `skills/ats/workday.md` |
+| ATS | `workable` | `apply.workable.com` | `skills/ats/workable.md` |
+| ATS | `keka` | `*.keka.com` (CAPTCHA handoff) | `skills/ats/keka.md` |

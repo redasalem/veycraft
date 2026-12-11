@@ -9,7 +9,13 @@
 //   observations and proposals NEVER mutate any application ledger; confirmation operates ONLY on
 //   in-memory synthetic test ledgers and preserves immutable applied_at & original receipts.
 import crypto from 'node:crypto';
-import { isBlockedSsrfUrl, isObj, parseValidatedHttpUrl } from './fs-safety.mjs';
+import path from 'node:path';
+import { isBlockedSsrfUrl, isObj, isWithinDir, parseValidatedHttpUrl } from './fs-safety.mjs';
+import {
+  generateInterviewIcs,
+  generateInterviewPrepDossier,
+  exportInterviewPackage,
+} from './interview-prep.mjs';
 import { normalizeCanonicalPostingUrl } from './job-triage.mjs';
 import { matchCandidateToJob } from './job-matching.mjs';
 import { sanitizeTransientEmailContent } from './gmail-sanitizer.mjs';
@@ -999,5 +1005,232 @@ export function createInMemoryEventStore() {
       ev.confirmed_at = confirmedAt;
       return { event: ev, application: updated };
     },
+  };
+}
+
+// ---------------- Optional Interview Prep Helper (privacy-gated, no auto-send) ----------------
+
+const TZ_OFFSETS = Object.freeze({
+  UTC: 0, GMT: 0, CET: 1, CEST: 2, EET: 2, EEST: 3, EST: -5, EDT: -4,
+  PST: -8, PDT: -7, CST: -6, MST: -7, GST: 4, AST: 3, IRST: 3.5,
+});
+
+function parseOffsetMinutes(tz) {
+  if (!tz) return null;
+  const m = String(tz).match(/^(UTC|GMT)([+-]\d{1,2}(?::?\d{2})?)?$/i);
+  if (m) {
+    if (!m[2]) return 0;
+    const sign = m[2].startsWith('-') ? -1 : 1;
+    const body = m[2].slice(1).replace(':', '');
+    const h = Number(body.slice(0, -2) || body) || 0;
+    const mm = body.length > 2 ? Number(body.slice(-2)) : 0;
+    return sign * (h * 60 + mm);
+  }
+  if (Object.prototype.hasOwnProperty.call(TZ_OFFSETS, tz)) return TZ_OFFSETS[tz] * 60;
+  if (tz === 'Africa/Cairo') return 120;
+  if (tz === 'Europe/Berlin') return 120;
+  if (tz === 'Europe/London') return 60;
+  if (tz === 'America/New_York') return -240;
+  if (tz === 'Asia/Dubai') return 240;
+  return null;
+}
+
+function toUtcIsoFromParts(y, mo, d, h, mi, offsetMinutes) {
+  const ms = Date.UTC(y, mo - 1, d, h, mi, 0) - (offsetMinutes || 0) * 60000;
+  return new Date(ms).toISOString();
+}
+
+function parseExactStartFromText(dates, times, timezone) {
+  if (!Array.isArray(dates) || dates.length === 0 || !Array.isArray(times) || times.length === 0) return null;
+  const offset = parseOffsetMinutes(timezone);
+  for (const dateText of dates) {
+    let ym = null;
+    let mname = null;
+    let day = null;
+    let year = null;
+    const iso = String(dateText).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (iso) { ym = { y: Number(iso[1]), mo: Number(iso[2]) }; day = Number(iso[3]); year = Number(iso[1]); }
+    else {
+      const months = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+      const named = String(dateText).trim().match(/(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+([A-Za-z]{3,})[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?/i)
+        || String(dateText).trim().match(/([A-Za-z]{3,})[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?/i);
+      if (!named) continue;
+      const mo = months[named[1].slice(0, 3).toLowerCase()];
+      if (!mo) continue;
+      ym = { mo };
+      day = Number(named[2]);
+      year = named[3] ? Number(named[3]) : new Date().getUTCFullYear();
+    }
+    for (const timeText of times) {
+      const tm = String(timeText).trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM|am|pm)?$/);
+      if (!tm) continue;
+      let h = Number(tm[1]);
+      const mi = tm[2] ? Number(tm[2]) : 0;
+      const ap = tm[3] ? tm[3].toUpperCase() : null;
+      if (ap === 'PM' && h < 12) h += 12;
+      if (ap === 'AM' && h === 12) h = 0;
+      return toUtcIsoFromParts(year, ym.mo, day, h, mi, offset);
+    }
+  }
+  return null;
+}
+
+function isGmailEventLike(input) {
+  return isObj(input)
+    && typeof input.category === 'string'
+    && (typeof input.event_id === 'string' || isObj(input.derived) || isObj(input.security));
+}
+
+function resolveApplicationsLogPath(root) {
+  return path.resolve(root, 'logs', 'applications-log.json');
+}
+
+function outputInsideBlockedPath(outputDir, root) {
+  if (!outputDir) return false;
+  const resolved = path.resolve(outputDir);
+  const gmailDir = path.resolve(root, 'logs', 'gmail');
+  if (isWithinDir(resolved, gmailDir)) return true;
+  const ledger = resolveApplicationsLogPath(root);
+  if (resolved === ledger || isWithinDir(ledger, resolved === path.dirname(ledger) ? resolved : resolved)) {
+    const relLedger = path.relative(resolved, ledger);
+    if (relLedger === '' || (!relLedger.startsWith('..') && !path.isAbsolute(relLedger))) return true;
+  }
+  return false;
+}
+
+export function prepareInterviewFromEmail(input, options = {}) {
+  const opts = isObj(options) ? options : {};
+  const root = opts.root || process.cwd();
+
+  if (opts.persistGmailEvent === true) {
+    throw new Error('GMAIL_PERSISTENCE_BLOCKED_PRIVACY_REVIEW: Gmail persistence is blocked pending PRIVACY_REVIEW_GATE. Pass persistGmailEvent:false (default).');
+  }
+  const outputDir = opts.outputDir || opts.output_dir || null;
+  const boundary = opts.boundary ? path.resolve(opts.boundary) : null;
+  if (outputDir && outputInsideBlockedPath(outputDir, root)) {
+    throw new Error('GMAIL_PERSISTENCE_BLOCKED_PRIVACY_REVIEW: outputDir must not resolve inside logs/gmail or logs/applications-log.json.');
+  }
+  if (outputDir && opts.exportToDisk === true && !boundary) {
+    throw new Error('prepareInterviewFromEmail exportToDisk requires an explicit boundary.');
+  }
+
+  let event = null;
+  if (isGmailEventLike(input)) {
+    event = input;
+  } else if (isObj(input)) {
+    event = processEmailMessageInMemory(input, {
+      capabilities: opts.capabilities || {},
+      applications: opts.applications || [],
+      candidateProfile: opts.candidateProfile || null,
+      policyVersion: opts.policyVersion || '2026-12-stage1',
+    });
+  } else {
+    throw new Error('prepareInterviewFromEmail requires an email message or classified gmail event object.');
+  }
+
+  const isQuarantined = event.track === 'quarantined' || event.security?.quarantined === true;
+  const flags = Array.isArray(event.security?.security_flags) ? event.security.security_flags : [];
+  const isSpoofed = flags.includes('spoofed_sender');
+  if (isQuarantined || isSpoofed) {
+    throw new Error('prepareInterviewFromEmail rejected quarantined or spoofed email (privacy/security gate).');
+  }
+  if (event.category !== 'interview_invitation') {
+    throw new Error(`prepareInterviewFromEmail requires an interview_invitation event (got "${event.category}").`);
+  }
+
+  const derived = isObj(event.derived) ? event.derived : {};
+  const company = String(derived.company || opts.company || '').trim();
+  const roleTitle = String(derived.role_title || opts.role_title || opts.role || '').trim();
+  const platform = String(derived.interview_platform || opts.interview_platform || opts.platform || '').trim();
+
+  let startAt = null;
+  const explicitStart = opts.start_at || derived.start_at || input.start_at || null;
+  if (explicitStart) {
+    const ms = Date.parse(String(explicitStart));
+    if (Number.isFinite(ms)) startAt = new Date(ms).toISOString();
+  }
+  if (!startAt) {
+    startAt = parseExactStartFromText(derived.dates, derived.times, derived.timezone);
+  }
+
+  const resumeFacts = opts.resumeFacts || opts.resumeData || opts.resume_facts || opts.resume_data || null;
+  const technologies = [
+    ...(Array.isArray(opts.technologies) ? opts.technologies : []),
+    ...(Array.isArray(opts.required_skills) ? opts.required_skills : []),
+    ...(Array.isArray(derived.skills) ? derived.skills : []),
+  ];
+
+  const invite = {
+    company: company || undefined,
+    role_title: roleTitle || undefined,
+    role: roleTitle || undefined,
+    title: opts.title || undefined,
+    start_at: startAt || undefined,
+    end_at: opts.end_at || derived.end_at || undefined,
+    duration_minutes: opts.duration_minutes ?? derived.duration_minutes ?? undefined,
+    location: opts.location || derived.location || platform || undefined,
+    interview_platform: platform || undefined,
+    technologies: technologies.length ? technologies : undefined,
+    required_skills: technologies.length ? technologies : undefined,
+    description: opts.description || undefined,
+  };
+
+  const base = {
+    auto_send_blocked: true,
+    requires_human_review: true,
+    privacy_review_status: 'pending_review',
+    privacy_review_gate: 'PRIVACY_REVIEW_GATE',
+    external_send: false,
+    read_only: true,
+    category: event.category,
+    event_id: event.event_id || null,
+    invite,
+  };
+
+  if (!startAt) {
+    return {
+      ...base,
+      ics: null,
+      ics_reason: 'missing_exact_start_datetime',
+      dossier: resumeFacts ? generateInterviewPrepDossier(invite, resumeFacts) : null,
+      export: null,
+    };
+  }
+
+  let ics = null;
+  try {
+    ics = generateInterviewIcs(invite);
+  } catch {
+    ics = null;
+  }
+  const dossier = resumeFacts ? generateInterviewPrepDossier(invite, resumeFacts) : null;
+
+  let exported = null;
+  if (opts.exportToDisk === true) {
+    if (!outputDir || !boundary) {
+      throw new Error('prepareInterviewFromEmail exportToDisk requires outputDir and boundary.');
+    }
+    exported = exportInterviewPackage(invite, {
+      outputDir,
+      boundary,
+      filenameBase: opts.filenameBase || opts.filename_base || undefined,
+      resumeFacts: resumeFacts || {},
+      home: opts.home,
+    });
+    exported = {
+      external_send: false,
+      local_only: true,
+      ics_path: exported.ics_path,
+      dossier_path: exported.dossier_path,
+      output_dir: exported.output_dir,
+    };
+  }
+
+  return {
+    ...base,
+    ics,
+    ics_reason: ics ? null : 'generation_failed',
+    dossier,
+    export: exported,
   };
 }

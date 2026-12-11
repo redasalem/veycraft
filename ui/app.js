@@ -12,6 +12,9 @@ const state = {
   applications: null,
   analytics: null,
   analyticsPeriod: 'all',
+  growth: null,
+  growthFreelance: null,
+  growthMarketing: null,
   skillsManifest: null,
   selectedSkillName: null,
   skillCache: new Map(),
@@ -238,13 +241,14 @@ function switchTab(tabName) {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', active ? 'true' : 'false');
   }
-  for (const name of ['overview', 'triage', 'kanban', 'analytics', 'studio', 'skills']) {
+  for (const name of ['overview', 'triage', 'kanban', 'analytics', 'growth', 'studio', 'skills']) {
     const panel = document.getElementById(`view-${name}`);
     if (panel) panel.classList.toggle('hidden', name !== tabName);
   }
   if (tabName === 'triage' && !state.triage) loadTriage();
   if (tabName === 'kanban' && !state.applications) loadKanban();
   if (tabName === 'analytics' && !state.analytics) loadAnalytics(state.analyticsPeriod);
+  if (tabName === 'growth' && !state.growth) loadGrowth();
   if (tabName === 'studio') renderStudio();
   if (tabName === 'skills' && !state.skillsManifest) loadSkills();
 }
@@ -1742,6 +1746,83 @@ function renderSkillsShell() {
   renderSkillListItems();
 }
 
+// ---------------- VIEW: GROWTH (read-only) ----------------
+function growthBadge(domain) {
+  if (!domain) return '';
+  return domain.sufficient ? 'sufficient (MIN_N = 5 met)' : 'early_signal_low_n (MIN_N = 5 not met)';
+}
+
+async function loadGrowth() {
+  const panel = document.getElementById('view-growth');
+  if (!panel) return;
+  panel.replaceChildren(h('div', { className: 'card', text: 'Loading unified outcome calibration...' }));
+  try {
+    const [calRes, flRes, mkRes] = await Promise.all([
+      apiGet('/api/calibration'),
+      apiGet('/api/freelance'),
+      apiGet('/api/marketing'),
+    ]);
+    state.growth = calRes.calibration;
+    state.growthFreelance = flRes;
+    state.growthMarketing = mkRes.marketing;
+    renderGrowth();
+  } catch (err) {
+    panel.replaceChildren(h('div', { className: 'banner banner-error', text: `Growth error: ${err.message}` }));
+  }
+}
+
+function renderGrowth() {
+  const panel = document.getElementById('view-growth');
+  if (!panel || !state.growth) return;
+  const cal = state.growth;
+  const domains = cal.domains || {};
+  const fmtRate = (r) => {
+    if (!r) return 'n/a';
+    if (!r.sufficient || r.rate_pct === null || r.rate_pct === undefined) return `n=${r.sample_size ?? r.denominator ?? 0} (< MIN_N = 5)`;
+    return `${r.rate_pct}% (${r.numerator}/${r.denominator})`;
+  };
+  const domainCard = (label, d) => h('div', { className: 'card' },
+    h('h3', { text: label }),
+    h('p', { text: `Sample: ${d?.sample_size ?? 0} — ${growthBadge(d)}` }),
+    h('p', { text: `Response rate: ${fmtRate(d?.response_rate)}` }),
+    h('p', { text: `Conversion rate: ${fmtRate(d?.conversion_rate)}` }),
+  );
+  const fl = state.growthFreelance || {};
+  const mk = state.growthMarketing || domains.marketing || {};
+  const flSummary = fl.summary || {};
+  const flCounts = flSummary.counts || {};
+  const mkTotals = mk.totals || {};
+  const mkSegments = Array.isArray(mk.segments) ? mk.segments : [];
+  panel.replaceChildren(
+    h('div', { className: 'banner' }, h('strong', { text: 'Unified Outcome Calibration (read-only, MIN_N = 5, auto_weight_mutation: false)' })),
+    h('div', { className: 'kpi-grid' },
+      domainCard('Jobs', domains.jobs),
+      domainCard('Freelance', domains.freelance),
+      domainCard('Marketing', domains.marketing),
+    ),
+    h('div', { className: 'card' },
+      h('h3', { text: 'Freelance overview (bookkeeping only)' }),
+      h('p', { text: `Opportunities: ${flCounts.opportunities ?? 0} | Proposals: ${flCounts.proposals ?? 0} | Projects: ${flCounts.projects ?? 0} | Payments: ${flCounts.payments ?? 0}` }),
+      h('p', { text: `Pending follow-ups: ${flCounts.pending_followups ?? 0} (${flCounts.overdue_followups ?? 0} overdue)` }),
+    ),
+    h('div', { className: 'card' },
+      h('h3', { text: 'Marketing campaigns & UTM summary' }),
+      h('p', { text: `Published: ${mkTotals.published ?? mk.published_n ?? 0} | Staged: ${mkTotals.staged ?? 0} | failed_unconfirmed: ${mkTotals.failed_unconfirmed ?? 0}` }),
+      h('p', { text: `Reach — impressions: ${mkTotals.impressions ?? 0} | Conversion — clicks: ${mkTotals.clicks ?? 0}, replies: ${mkTotals.replies ?? 0}, signups/leads: ${mkTotals.signups_or_leads ?? 0}` }),
+      mkSegments.length
+        ? h('div', { className: 'table-wrap' },
+            h('table', { className: 'data-table' },
+              h('thead', null, h('tr', null,
+                h('th', { text: 'Platform' }), h('th', { text: 'Published (n)' }), h('th', { text: 'Guardrail' }))),
+              h('tbody', null, mkSegments.map((s) => h('tr', null,
+                h('td', { text: String(s.segment || '') }),
+                h('td', { text: String(s.published_count ?? s.sample_size ?? 0) }),
+                h('td', { text: s.sufficient ? 'sufficient' : 'early_signal_low_n' }))))))
+        : h('p', { text: 'No marketing campaigns recorded yet.' }),
+    ),
+  );
+}
+
 // ---------------- BOOTSTRAP ----------------
 async function refreshAll() {
   try {
@@ -1750,6 +1831,7 @@ async function refreshAll() {
     if (state.activeTab === 'triage') await loadTriage();
     if (state.activeTab === 'kanban') await loadKanban();
     if (state.activeTab === 'analytics') await loadAnalytics(state.analyticsPeriod);
+    if (state.activeTab === 'growth') await loadGrowth();
     if (state.activeTab === 'skills') await loadSkills();
   } catch (err) {
     const panel = document.getElementById('view-overview');
