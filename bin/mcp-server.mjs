@@ -1240,7 +1240,7 @@ export function createMcpDispatcher({
           const negotiatedVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requestedVersion)
             ? requestedVersion
             : SUPPORTED_PROTOCOL_VERSIONS[0];
-          const pkgMeta = readPackageMeta(workspaceRoot, packageSource);
+          const pkgMeta = readPackageMeta(packageSource, packageSource);
           return {
             jsonrpc: '2.0',
             id: msg.id,

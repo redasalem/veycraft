@@ -836,3 +836,32 @@ test('Wave 1: freelance/marketing/unified tools aggregate populated fixtures (pe
     safeRm(ws);
   }
 });
+
+test('MCP serverInfo.version always resolves Veycraft package.json even inside another Node repo workspace', async () => {
+  const ws = createTempWorkspace();
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'veycraft-mcp-hostpkg-home-'));
+  // Host workspace has its own unrelated package.json with a different version and dependencies
+  fs.writeFileSync(
+    path.join(ws, 'package.json'),
+    JSON.stringify({ name: 'unrelated-host-app', version: '0.1.0-host', dependencies: { express: '^5.0.0' } }, null, 2),
+    'utf8',
+  );
+  const client = new McpStdioClient(CLI_PATH, { cwd: ws, env: { VEYCRAFT_HOME: homeDir, CI: '' } });
+  try {
+    const initRes = await client.request('initialize', {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'host-repo-test', version: '1.0.0' },
+    });
+    assert.equal(initRes.result.serverInfo.name, 'veycraft');
+    assert.equal(initRes.result.serverInfo.version, PKG_VERSION);
+    assert.notEqual(initRes.result.serverInfo.version, '0.1.0-host');
+
+    const exit = await client.close();
+    assert.equal(exit.code, 0);
+  } finally {
+    await client.dispose();
+    safeRm(ws);
+    safeRm(homeDir);
+  }
+});

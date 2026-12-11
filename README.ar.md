@@ -10,7 +10,7 @@
 [![Glama MCP Grade A](https://img.shields.io/badge/Glama_MCP-Grade_A_(4.5%2F5)-2ea44f)](https://glama.ai/mcp/servers/redasalem/veycraft)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![CI](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml/badge.svg?branch=main)](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml)
-[![Release v3.6.0](https://img.shields.io/badge/release-v3.6.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.6.0)
+[![Release v3.6.1](https://img.shields.io/badge/release-v3.6.1-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.6.1)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](package.json)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -285,7 +285,7 @@ npm run prepublishOnly
 
 </div>
 
-نتائج التحقق الفعلية للإصدار `v3.6.0`:
+نتائج التحقق الفعلية للإصدار `v3.6.1`:
 - **حزمة التقييم الحتمية:** نجاح `20/20` في الاختبار المرجعي و`20/20` في اختبار المخرجات الحية.
 - **مصفوفة الاختبارات الكاملة (`eval --journeys` + `evals/*.test.mjs`):** نجاح `322/322` اختبارًا للوحدات والتكامل مع Chrome الحقيقي.
 - **بوابة سلامة المستودع (`node scripts/verify-repo-integrity.mjs`):** فحص `381` ملفًا دون أي ملاحظات (`0` findings).
@@ -339,7 +339,7 @@ veycraft/
 
 ## الوثائق والروابط
 
-- **الحزمة والإصدارات:** [npm (`veycraft@3.6.0`)](https://www.npmjs.com/package/veycraft) · [Glama MCP (`Grade A`)](https://glama.ai/mcp/servers/redasalem/veycraft) · [الإصدار `v3.6.0`](https://github.com/redasalem/veycraft/releases/tag/v3.6.0) · [جميع الإصدارات](https://github.com/redasalem/veycraft/releases) · [سجل التغييرات](CHANGELOG.md)
+- **الحزمة والإصدارات:** [npm (`veycraft@3.6.1`)](https://www.npmjs.com/package/veycraft) · [Glama MCP (`Grade A`)](https://glama.ai/mcp/servers/redasalem/veycraft) · [الإصدار `v3.6.1`](https://github.com/redasalem/veycraft/releases/tag/v3.6.1) · [جميع الإصدارات](https://github.com/redasalem/veycraft/releases) · [سجل التغييرات](CHANGELOG.md)
 - **الأدلة:** [`AGENTS.md`](AGENTS.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/FREELANCE_MISSION_CONTROL.md`](docs/FREELANCE_MISSION_CONTROL.md) · [`docs/execution-safety.md`](docs/execution-safety.md) · [`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md) · [`docs/chat-commands.md`](docs/chat-commands.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/AGENT_QUEUE_PLAYBOOK.md`](docs/AGENT_QUEUE_PLAYBOOK.md) · [`mcp/README.md`](mcp/README.md) · [`PLATFORMS.md`](PLATFORMS.md)
 - **الدعم والبلاغات:** [مشكلات GitHub](https://github.com/redasalem/veycraft/issues) · [المعاينة التفاعلية](https://redasalem.github.io/veycraft/) · [`HIRED.md`](HIRED.md)
 

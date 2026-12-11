@@ -15,7 +15,7 @@
 - [ACCEPTANCE.md](ACCEPTANCE.md): Contributor contract mapping Veycraft invariants to deterministic CLI and CI checks.
 - [docs/DECISIONS.md](docs/DECISIONS.md): Lightweight immutable Architecture Decision Records (ADRs) for core boundaries.
 - [docs/FREELANCE_MISSION_CONTROL.md](docs/FREELANCE_MISSION_CONTROL.md): Architecture, schema v1.0, migration, and CLI guide for Freelance Mission Control (`veycraft freelance`).
-- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0` through `v3.6.0`).
+- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0` through `v3.6.1`).
 - [README.md](README.md) & [README.ar.md](README.ar.md): English & RTL Arabic landing pages, CV tailoring preview, and installation guide.
 - [docs/index.html](docs/index.html) & [docs/demo-dashboard.html](docs/demo-dashboard.html): Static primary CV Tailoring Demo and secondary Application Tracking Dashboard preview.
 - [docs/SKILL_CATALOG.md](docs/SKILL_CATALOG.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), [docs/OPTIONAL_MCP_PLUGINS.md](docs/OPTIONAL_MCP_PLUGINS.md): Deep documentation.

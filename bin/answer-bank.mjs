@@ -205,7 +205,17 @@ function skillsFromFacts(resumeFacts) {
       if (typeof name === 'string' && name.trim()) skills.push(name.trim());
     }
   };
-  for (const key of ['core_stack', 'skills', 'technical_skills', 'ai_workflow', 'skills_with_years']) push(resumeFacts[key]);
+  for (const key of ['core_stack', 'skills', 'technical_skills', 'ai_workflow']) push(resumeFacts[key]);
+  if (Array.isArray(resumeFacts.skills_with_years)) {
+    push(resumeFacts.skills_with_years);
+  } else if (isObj(resumeFacts.skills_with_years)) {
+    for (const [skillName, years] of Object.entries(resumeFacts.skills_with_years)) {
+      const trimmed = String(skillName || '').trim();
+      if (!trimmed || years === false) continue;
+      if (typeof years === 'number' && (!Number.isFinite(years) || years < 0)) continue;
+      skills.push(trimmed);
+    }
+  }
   if (Array.isArray(resumeFacts.projects)) {
     for (const p of resumeFacts.projects) { if (isObj(p)) { push(p.stack); push(p.technologies); } }
   }

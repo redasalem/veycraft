@@ -131,6 +131,13 @@ function collectSkillStrings(facts) {
       if (typeof s === 'string') out.push(s);
       else if (isObj(s)) out.push(String(s.name || s.skill || s.title || '').trim());
     }
+  } else if (isObj(facts.skills_with_years)) {
+    for (const [skillName, years] of Object.entries(facts.skills_with_years)) {
+      const trimmed = String(skillName || '').trim();
+      if (!trimmed || years === false) continue;
+      if (typeof years === 'number' && (!Number.isFinite(years) || years < 0)) continue;
+      out.push(trimmed);
+    }
   }
   if (Array.isArray(facts.projects)) {
     for (const p of facts.projects) {

@@ -1,6 +1,6 @@
 {
   "name": "veycraft",
-  "version": "3.6.0",
+  "version": "3.6.1",
   "type": "module",
   "description": "Veycraft — Agent-native career, freelance & marketing operations for the AI agent you already use. Zero-dependency CLI, 63 Markdown skills, truthful CV tailoring, and human APPROVE gates.",
   "license": "MIT",

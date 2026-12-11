@@ -178,7 +178,11 @@ export function codexConfigTomlPath(root, isGlobal, home = os.homedir()) {
 }
 
 export function readPackageMeta(root, source) {
-  const pkgPath = [path.join(root, 'package.json'), path.join(source, 'package.json')].find(f => fs.existsSync(f));
+  const candidates = [
+    source ? path.join(source, 'package.json') : null,
+    root ? path.join(root, 'package.json') : null,
+  ].filter(Boolean);
+  const pkgPath = candidates.find(f => fs.existsSync(f));
   let pkg = {};
   if (pkgPath) {
     try { pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')); } catch { /* ignore */ }

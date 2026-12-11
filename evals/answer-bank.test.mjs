@@ -137,3 +137,26 @@ test('indexes applications-log + form-answers.yaml from disk; guided-fill helper
   fs.rmSync(ws, { recursive: true, force: true });
   fs.rmSync(home, { recursive: true, force: true });
 });
+
+test('grounded_facts supports object-map and array skills_with_years', () => {
+  const index = buildAnswerIndex({ documents: DOCS });
+  const objFacts = { skills_with_years: { 'Node.js': 5, PostgreSQL: 4 } };
+  const resObj = suggestGroundedAnswers('Describe a challenging technical project you led with Node.js', {
+    index,
+    resumeFacts: objFacts,
+    k: 3,
+  });
+  const groundedObj = resObj.suggestions[0].grounded_facts;
+  assert.ok(groundedObj.includes('Node.js'), 'Node.js from object-map skills_with_years must ground');
+  assert.ok(groundedObj.includes('PostgreSQL'), 'PostgreSQL from object-map skills_with_years must ground');
+  assert.ok(!groundedObj.includes('Kubernetes'), 'Unverified skill must never appear in grounded_facts');
+
+  const arrFacts = { skills_with_years: [{ skill: 'React', years: 4 }, 'TypeScript'] };
+  const resArr = suggestGroundedAnswers('Why do you want to join Acme?', {
+    index,
+    resumeFacts: arrFacts,
+    k: 3,
+  });
+  const groundedArr = resArr.suggestions[0].grounded_facts;
+  assert.ok(groundedArr.includes('React') && groundedArr.includes('TypeScript'));
+});

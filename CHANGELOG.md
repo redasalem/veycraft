@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-11 — MCP Self-Package Metadata, `skills_with_years` Object-Map Support & Doc Sync
+
+### Fixed & Updated
+- **MCP `serverInfo` Self-Package Resolution (`bin/core-ops.mjs`, `bin/mcp-server.mjs`):** `readPackageMeta` now resolves Veycraft's own `packageSource/package.json` ahead of the active workspace `package.json`, and `veycraft mcp` always reports Veycraft's package version in `serverInfo.version` even when invoked inside another Node repository.
+- **`skills_with_years` Object-Map Support (`bin/interview-prep.mjs`, `bin/answer-bank.mjs`):** Added support for object-map `skills_with_years` (`{ "TypeScript": 5 }`, matching `schemas/resume-data.schema.json`) alongside array inputs, with regression tests in `evals/interview-prep.test.mjs` and `evals/answer-bank.test.mjs`.
+- **Documentation & Ecosystem Parity (`README.md`, `README.ar.md`, `llms.txt`, `mcp/README.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`):** Synced all remaining skill counts (`63`: 47 core/meta + 16 platform/ATS), MCP tool counts (`11` read-only tools + allowlisted prompts), and Node.js `>= 22` requirements across English/Arabic READMEs, MCP docs, and agent rules.
+
 ## [3.6.0] - 2026-12-11 — Local-First Career, Freelance & Growth Execution Engine (63 skills, 11 MCP tools)
 
 ### Added & Changed

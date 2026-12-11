@@ -220,3 +220,34 @@ test('prepareInterviewFromEmail: missing datetime, PRIVACY_REVIEW_GATE, auto_sen
   assert.equal(res3.auto_send_blocked, true);
   assert.ok(res3.ics.includes('DTSTART:20261220T100000Z'));
 });
+
+test('generateInterviewPrepDossier supports object-map and array skills_with_years from resume-data schema', () => {
+  const objectMapFacts = {
+    owner_verified: true,
+    skills_with_years: { TypeScript: 5, 'Node.js': 4, PostgreSQL: 3 },
+    projects: [],
+    work_history: [],
+  };
+  const dossierObj = generateInterviewPrepDossier(
+    { company: 'Acme', role_title: 'Backend Engineer', required_skills: ['TypeScript', 'Node.js', 'Rust'] },
+    objectMapFacts,
+  );
+  const [matrixObj, gapsObj] = dossierObj.split('## Unverified / Gap Topics (Do Not Claim)');
+  assert.ok(matrixObj.includes('| TypeScript |'), 'TypeScript from object-map skills_with_years must match');
+  assert.ok(matrixObj.includes('| Node.js |'), 'Node.js from object-map skills_with_years must match');
+  assert.ok(!matrixObj.includes('| Rust |'), 'Unverified Rust must not appear in verified matrix');
+  assert.ok(gapsObj.includes('Rust'), 'Unverified Rust must be isolated in gaps');
+
+  const arrayFacts = {
+    owner_verified: true,
+    skills_with_years: [{ name: 'PostgreSQL', years: 3 }, 'TypeScript'],
+    projects: [],
+  };
+  const dossierArr = generateInterviewPrepDossier(
+    { company: 'Acme', role_title: 'Backend Engineer', required_skills: ['PostgreSQL', 'TypeScript', 'Go'] },
+    arrayFacts,
+  );
+  const [matrixArr, gapsArr] = dossierArr.split('## Unverified / Gap Topics (Do Not Claim)');
+  assert.ok(matrixArr.includes('| PostgreSQL |') && matrixArr.includes('| TypeScript |'));
+  assert.ok(gapsArr.includes('Go'));
+});
