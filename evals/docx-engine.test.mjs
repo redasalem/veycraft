@@ -15,7 +15,7 @@ const CLI_PATH = [
 assert.ok(CLI_PATH, 'Could not locate bin/cli.mjs');
 const BIN_DIR = path.dirname(CLI_PATH);
 
-const { buildResumeDocxBuffer, generateAndValidateResumeDocxSync, validateResumeDocxBuffer, readDocxZipEntries } = await import(
+const { buildResumeDocxBuffer, generateAndValidateResumeDocxSync, validateResumeDocxBuffer, readDocxZipEntries, resolveDocxDirection, draftHasArabicDominance } = await import(
   pathToFileURL(path.join(BIN_DIR, 'docx-engine.mjs')).href
 );
 const { auditCvFile } = await import(
@@ -162,6 +162,81 @@ test('docx validator round-trips ZIP with CRC checks and rejects placeholders, R
   assert.equal(cRes.ok, false);
 
   assert.equal(validateResumeDocxBuffer(Buffer.from('not a zip at all, definitely not')).ok, false);
+});
+
+const ARABIC_DRAFT = {
+  language: 'ar',
+  header: {
+    name: 'مهندس برمجيات',
+    headline: 'مهندس برمجيات متكامل',
+    contact_line: 'candidate@example.com | عن بُعد',
+    links: [{ label: 'github.com/example', url: 'https://github.com/example' }],
+  },
+  summary: 'مهندس برمجيات بخبرة ثلاث سنوات في بناء أنظمة TypeScript و Node.js مع اختبارات آلية.',
+  skills: [{ group: 'المهارات التقنية', items: ['TypeScript', 'Node.js'] }],
+  experience: [{ role: 'مهندس برمجيات', company: 'شركة تقنية', location: 'عن بُعد', dates: '2023 - الحاضر', bullets: ['بنى واجهات برمجة REST مع اختبارات تكامل آلية.'] }],
+  projects: [{ name: 'أداة CLI', tech: 'Node.js, TypeScript', url: 'https://github.com/example/opentool', bullets: ['أطلق أداة بدون تبعيات.'] }],
+  education: [{ degree: 'بكالوريوس علوم الحاسب', school: 'جامعة حكومية', dates: '2019 - 2023' }],
+  languages: ['العربية (أم)', 'English (Fluent)'],
+};
+
+test('docx-engine Arabic RTL: bare bidi/rtl, IBM Plex Sans Arabic fonts, right alignment', () => {
+  assert.equal(resolveDocxDirection(ARABIC_DRAFT), 'rtl');
+  assert.equal(resolveDocxDirection(SAMPLE_DRAFT), 'ltr');
+  assert.equal(draftHasArabicDominance(ARABIC_DRAFT), true);
+  const buf = buildResumeDocxBuffer(ARABIC_DRAFT);
+  const docXml = extractZipEntryText(buf, 'word/document.xml');
+  const stylesXml = extractZipEntryText(buf, 'word/styles.xml');
+  assert.ok(docXml.includes('<w:bidi/>'), 'RTL paragraphs must emit bare <w:bidi/>');
+  assert.ok(docXml.includes('<w:rtl/>'), 'RTL runs must emit bare <w:rtl/>');
+  assert.ok(docXml.includes('<w:jc w:val="right"/>'), 'RTL must right-align');
+  assert.ok(docXml.includes('IBM Plex Sans Arabic'), 'RTL runs must use IBM Plex Sans Arabic');
+  assert.ok(docXml.includes('w:eastAsia="IBM Plex Sans Arabic"'), 'RTL rFonts must set eastAsia');
+  assert.ok(docXml.includes('w:cs="IBM Plex Sans Arabic"'), 'RTL rFonts must set cs');
+  assert.ok(!docXml.includes('<w:bidi w:val="0"/>'), 'RTL must not leak LTR bidi=0');
+  assert.ok(stylesXml.includes('<w:bidi/>'), 'styles.xml must default RTL');
+  const v = validateResumeDocxBuffer(buf, { direction: 'rtl' });
+  assert.equal(v.ok, true, v.errors.join('; '));
+  const asLtr = validateResumeDocxBuffer(buf, { direction: 'ltr' });
+  assert.equal(asLtr.ok, false);
+  assert.ok(asLtr.errors.some(e => /RTL/i.test(e)));
+});
+
+test('docx-engine auto-detects Arabic dominance when lang omitted; explicit en stays LTR', () => {
+  const { language, ...noLang } = ARABIC_DRAFT;
+  assert.equal(resolveDocxDirection(noLang), 'rtl');
+  const autoBuf = buildResumeDocxBuffer(noLang);
+  const autoXml = extractZipEntryText(autoBuf, 'word/document.xml');
+  assert.ok(autoXml.includes('<w:bidi/>'));
+  assert.equal(validateResumeDocxBuffer(autoBuf, { direction: 'rtl' }).ok, true);
+  // Explicit en with mostly-Latin content stays LTR even with some Arabic words
+  assert.equal(resolveDocxDirection({ ...SAMPLE_DRAFT, summary: 'Engineer with a little Arabic تجربة sprinkled in.' }), 'ltr');
+  // lang alias
+  assert.equal(resolveDocxDirection({ lang: 'ar', summary: 'x' }), 'rtl');
+  assert.equal(resolveDocxDirection({ lang: 'en', summary: 'مهندس برمجيات بخبرة طويلة جدا في بناء الأنظمة' }), 'ltr');
+});
+
+test('docx-engine RTL hyperlinks remain clickable and validate', () => {
+  const buf = buildResumeDocxBuffer(ARABIC_DRAFT);
+  const docXml = extractZipEntryText(buf, 'word/document.xml');
+  const relsXml = extractZipEntryText(buf, 'word/_rels/document.xml.rels');
+  assert.ok(/<w:hyperlink r:id="rIdLink\d+"/.test(docXml));
+  assert.ok(relsXml.includes('https://github.com/example'));
+  const v = validateResumeDocxBuffer(buf, { direction: 'rtl', links: ['https://github.com/example'] });
+  assert.equal(v.ok, true, v.errors.join('; '));
+  assert.ok(v.hyperlinks.length >= 1);
+});
+
+test('generateAndValidateResumeDocxSync writes RTL Arabic docx', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'veycraft-docx-rtl-'));
+  try {
+    const res = generateAndValidateResumeDocxSync({ draft: ARABIC_DRAFT, docxPath: path.join(tmpDir, 'rtl.docx'), boundary: tmpDir });
+    assert.equal(res.ok, true, res.error || '');
+    assert.equal(res.direction, 'rtl');
+    assert.ok(fs.existsSync(path.join(tmpDir, 'rtl.docx')));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test('generateAndValidateResumeDocxSync fails closed on unrendered placeholders', () => {

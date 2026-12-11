@@ -2,13 +2,13 @@
 
 # Veycraft
 
-**Local-first, zero-dependency CLI and Glama Grade-A MCP server (61 skills): tailors native PDF and `.docx` CVs from verified facts, fills forms in local Chrome, and stops for explicit human approval before every submit or publish.**
+**Local-First Career, Freelance & Growth Execution Engine for AI Agents (63 skills, 11 read-only MCP tools): zero dependencies, local Chrome CDP + read-only MCP, tailors native PDF and `.docx` CVs (incl. native RTL Arabic) from verified facts, fills forms in local Chrome, and stops for explicit human approval before every submit or publish.**
 
 [![npm version](https://img.shields.io/npm/v/veycraft?color=cb3837&logo=npm)](https://www.npmjs.com/package/veycraft)
 [![Glama MCP Grade A](https://img.shields.io/badge/Glama_MCP-Grade_A_(4.5%2F5)-2ea44f)](https://glama.ai/mcp/servers/redasalem/veycraft)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![CI](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml/badge.svg?branch=main)](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml)
-[![Release v3.5.0](https://img.shields.io/badge/release-v3.5.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.5.0)
+[![Release v3.6.0](https://img.shields.io/badge/release-v3.6.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.6.0)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](package.json)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -251,7 +251,7 @@ npm run test:unit
 npm run prepublishOnly
 ```
 
-Verified `v3.5.0` test & package results:
+Verified `v3.6.0` test & package results:
 - **Deterministic skill eval harness:** `20/20` baseline assertions and `20/20` live fixture assertions passing.
 - **Full automated test matrix (`eval --journeys` + `evals/*.test.mjs`):** `322/322` passing across unit, integration, and real-Chrome E2E suites.
 - **Repository engineering integrity gate (`node scripts/verify-repo-integrity.mjs`):** `381` files scanned, `0` findings.
@@ -301,7 +301,7 @@ Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md), [`ACCEPT
 
 ## Documentation and Links
 
-- **Package & Releases:** [npm (`veycraft@3.5.0`)](https://www.npmjs.com/package/veycraft) · [Glama MCP (`Grade A`)](https://glama.ai/mcp/servers/redasalem/veycraft) · [Release `v3.5.0`](https://github.com/redasalem/veycraft/releases/tag/v3.5.0) · [All Releases](https://github.com/redasalem/veycraft/releases) · [Changelog](CHANGELOG.md)
+- **Package & Releases:** [npm (`veycraft@3.6.0`)](https://www.npmjs.com/package/veycraft) · [Glama MCP (`Grade A`)](https://glama.ai/mcp/servers/redasalem/veycraft) · [Release `v3.6.0`](https://github.com/redasalem/veycraft/releases/tag/v3.6.0) · [All Releases](https://github.com/redasalem/veycraft/releases) · [Changelog](CHANGELOG.md)
 - **Guides:** [`AGENTS.md`](AGENTS.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/FREELANCE_MISSION_CONTROL.md`](docs/FREELANCE_MISSION_CONTROL.md) · [`docs/execution-safety.md`](docs/execution-safety.md) · [`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md) · [`docs/chat-commands.md`](docs/chat-commands.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/AGENT_QUEUE_PLAYBOOK.md`](docs/AGENT_QUEUE_PLAYBOOK.md) · [`mcp/README.md`](mcp/README.md) · [`PLATFORMS.md`](PLATFORMS.md)
 - **Support & Issues:** [GitHub Issues](https://github.com/redasalem/veycraft/issues) · [Interactive Demo](https://redasalem.github.io/veycraft/) · [`HIRED.md`](HIRED.md)
 

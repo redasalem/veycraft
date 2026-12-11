@@ -6,7 +6,37 @@
 //   - Explicitly writes `<w:bidi w:val="0"/>`, `<w:jc w:val="left"/>`, `<w:rtl w:val="0"/>`, and
 //     `<w:lang w:val="en-US"/>` on every LTR document/paragraph/run so English CVs ALWAYS render
 //     strictly Left-to-Right even on Arabic/Hebrew-locale Microsoft Word installations.
+//   - RTL documents (lang "ar", direction "rtl", or Arabic-dominant content) emit bare
+//     `<w:bidi/>` in paragraph/section properties, bare `<w:rtl/>` in run properties,
+//     right alignment, and `IBM Plex Sans Arabic` for ascii/hAnsi/eastAsia/cs fonts.
 //   - Never writes HTML or fake `.docx` files.
+
+export const ARABIC_FONT_NAME = 'IBM Plex Sans Arabic';
+
+export function draftHasArabicDominance(draft) {
+  if (!isObj(draft)) return false;
+  const parts = [];
+  const walk = (v) => {
+    if (typeof v === 'string') parts.push(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (isObj(v)) Object.values(v).forEach(walk);
+  };
+  walk(draft);
+  const text = parts.join(' ');
+  const arabic = (text.match(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/g) || []).length;
+  if (arabic === 0) return false;
+  const latin = (text.match(/[A-Za-z]/g) || []).length;
+  return arabic > 0 && arabic * 2 >= Math.max(1, latin);
+}
+
+export function resolveDocxDirection(draft) {
+  const d = isObj(draft) ? draft : {};
+  const lang = String(d.language || d.lang || '').trim().toLowerCase();
+  const direction = String(d.direction || '').trim().toLowerCase();
+  if (lang === 'ar' || lang.startsWith('ar-') || direction === 'rtl') return 'rtl';
+  if (lang === 'en' || lang.startsWith('en-') || direction === 'ltr') return 'ltr';
+  return draftHasArabicDominance(d) ? 'rtl' : 'ltr';
+}
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -126,19 +156,26 @@ export function buildResumeDocxBuffer(draft = {}) {
     hyperlinkRels.push({ id, url });
     return id;
   };
-  const isRtl = String(draft.direction || '').toLowerCase() === 'rtl' || String(draft.language || '').toLowerCase() === 'ar';
+  const resolvedDirection = resolveDocxDirection(draft);
+  const isRtl = resolvedDirection === 'rtl';
   const bidiVal = isRtl ? '1' : '0';
   const alignVal = isRtl ? 'right' : 'left';
   const langVal = isRtl ? 'ar-EG' : 'en-US';
-  const fontName = isRtl ? 'Arial' : 'Calibri';
+  const fontName = isRtl ? ARABIC_FONT_NAME : 'Calibri';
+  // RTL: bare <w:bidi/> (paragraph/section) + bare <w:rtl/> (runs). LTR: explicit val="0" (unchanged).
+  const bidiXml = isRtl ? '<w:bidi/>' : `<w:bidi w:val="${bidiVal}"/>`;
+  const rtlXml = isRtl ? '<w:rtl/>' : `<w:rtl w:val="${bidiVal}"/>`;
+  const rFontsXml = isRtl
+    ? `<w:rFonts w:ascii="${fontName}" w:hAnsi="${fontName}" w:eastAsia="${fontName}" w:cs="${fontName}"/>`
+    : `<w:rFonts w:ascii="${fontName}" w:hAnsi="${fontName}" w:cs="${fontName}"/>`;
 
   const run = (text, { bold = false, size = 19, color = '1F2937' } = {}) => {
     const safe = escapeXml(text);
     return (
       `<w:r><w:rPr>` +
-      `<w:rFonts w:ascii="${fontName}" w:hAnsi="${fontName}" w:cs="${fontName}"/>` +
+      rFontsXml +
       `${bold ? '<w:b/><w:bCs/>' : ''}` +
-      `<w:rtl w:val="${bidiVal}"/>` +
+      rtlXml +
       `<w:color w:val="${color}"/>` +
       `<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>` +
       `<w:lang w:val="${langVal}" w:bidi="ar-EG"/>` +
@@ -155,7 +192,7 @@ export function buildResumeDocxBuffer(draft = {}) {
       : '';
     return (
       `<w:p><w:pPr>` +
-      `<w:bidi w:val="${bidiVal}"/>` +
+      bidiXml +
       `<w:jc w:val="${alignVal}"/>` +
       `<w:spacing w:before="${before}" w:after="${after}" w:line="240" w:lineRule="auto"/>` +
       `${indXml}${borderXml}` +
@@ -279,15 +316,15 @@ export function buildResumeDocxBuffer(draft = {}) {
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     `<w:body>${paragraphs.join('')}` +
-    `<w:sectPr><w:bidi w:val="${bidiVal}"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>` +
+    `<w:sectPr>${bidiXml}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>` +
     '</w:body></w:document>';
 
   const stylesXml =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
     '<w:docDefaults>' +
-    `<w:rPrDefault><w:rPr><w:rFonts w:ascii="${fontName}" w:hAnsi="${fontName}" w:cs="${fontName}"/><w:rtl w:val="${bidiVal}"/><w:sz w:val="19"/><w:szCs w:val="19"/><w:lang w:val="${langVal}" w:bidi="ar-EG"/></w:rPr></w:rPrDefault>` +
-    `<w:pPrDefault><w:pPr><w:bidi w:val="${bidiVal}"/><w:jc w:val="${alignVal}"/></w:pPr></w:pPrDefault>` +
+    `<w:rPrDefault><w:rPr>${rFontsXml}${rtlXml}<w:sz w:val="19"/><w:szCs w:val="19"/><w:lang w:val="${langVal}" w:bidi="ar-EG"/></w:rPr></w:rPrDefault>` +
+    `<w:pPrDefault><w:pPr>${bidiXml}<w:jc w:val="${alignVal}"/></w:pPr></w:pPrDefault>` +
     '</w:docDefaults>' +
     '</w:styles>';
 
@@ -400,9 +437,17 @@ export function validateResumeDocxBuffer(buf, expected = {}) {
   if (/<!DOCTYPE|<!ENTITY/i.test(docXml + relsXml)) errors.push('DOCX contains DOCTYPE/ENTITY declarations.');
   const text = xmlToPlainText(docXml);
   if (/\{\{[^}]*\}\}/.test(text)) errors.push('Unrendered {{placeholder}} found in DOCX text.');
-  const expectRtl = String(expected.direction || '').toLowerCase() === 'rtl';
-  if (!expectRtl) {
-    if (/<w:bidi w:val="1"\/>/.test(docXml) || /<w:rtl w:val="1"\/>/.test(docXml)) errors.push('LTR resume contains RTL bidi/rtl flags.');
+  const expectRtl = String(expected.direction || '').toLowerCase() === 'rtl'
+    || String(expected.language || expected.lang || '').trim().toLowerCase().startsWith('ar');
+  const stylesRtXml = entries.get('word/styles.xml')?.toString('utf8') || '';
+  if (expectRtl) {
+    if (!/<w:bidi(?:\s+w:val="1")?\s*\/>/.test(docXml)) errors.push('RTL resume missing <w:bidi/> in paragraph properties.');
+    if (!/<w:rtl(?:\s+w:val="1")?\s*\/>/.test(docXml)) errors.push('RTL resume missing <w:rtl/> in run properties.');
+    if (!docXml.includes('IBM Plex Sans Arabic') && !stylesRtXml.includes('IBM Plex Sans Arabic')) {
+      errors.push('RTL resume missing IBM Plex Sans Arabic complex-script font.');
+    }
+  } else {
+    if (/<w:bidi(?:\s+w:val="1")?\s*\/>/.test(docXml) || /<w:rtl\s+w:val="1"\/>/.test(docXml)) errors.push('LTR resume contains RTL bidi/rtl flags.');
     if (!docXml.includes('<w:bidi w:val="0"/>')) errors.push('LTR resume missing explicit <w:bidi w:val="0"/>.');
   }
   const relTargets = new Map();
@@ -451,7 +496,7 @@ export function generateAndValidateResumeDocxSync({
   if (buf.length < 100 || buf.subarray(0, 2).toString('utf8') !== 'PK') {
     return { ok: false, state: 'docx_generation_failed', error: 'Generated DOCX failed PK ZIP signature validation.' };
   }
-  const isRtlDraft = String(draft.direction || '').toLowerCase() === 'rtl' || String(draft.language || '').toLowerCase() === 'ar';
+  const isRtlDraft = resolveDocxDirection(draft) === 'rtl';
   const validation = validateResumeDocxBuffer(buf, { ...expected, direction: isRtlDraft ? 'rtl' : 'ltr' });
   if (!validation.ok) {
     return { ok: false, state: 'docx_validation_failed', error: `DOCX validation failed: ${validation.errors.join('; ')}`, validation };

@@ -265,6 +265,7 @@ jobs:
           node --check bin/gmail-intel.mjs
           node --check bin/interview-prep.mjs
           node --check bin/outcome-calibration.mjs
+          node --check bin/answer-bank.mjs
           node --check bin/gmail-lifecycle.mjs
           node --check bin/runtime-capabilities.mjs
           node --check scripts/verify-repo-integrity.mjs
