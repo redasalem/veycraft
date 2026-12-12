@@ -33,10 +33,10 @@ npm install -g veycraft && veycraft init   # تهيئة المساحة ثم تش
 </div>
 
 <p align="center">
-  <img src="assets/veycraft-demo.gif" alt="عرض طرفية متحرك لـ Veycraft v3.1.1: التشغيل، تخصيص والتحقق من PDF، الرفع عبر Chrome CDP، القراءة الحية للـ DOM، المراجعة الموحّدة، بوابة الموافقة البشرية، والتوقف الآمن تحت dry_run: true" width="100%" />
+  <img src="assets/veycraft-readme.gif" alt="Veycraft: match jobs honestly, tailor a CV per job, prepare forms in local Chrome, submit only after human approval" width="100%" />
 </p>
 
-> *سُجّل هذا العرض من تنفيذ حقيقي لأوامر Veycraft `v3.1.1` أمام خادم ATS محلي تجريبي على `127.0.0.1` داخل Chrome ببيانات افتراضية بالكامل (`dry_run: true`، `approve_before_submit`، `0` إرسالات خارجية).*
+> *عرض متحرك صامت لنظرة عامة على سير عمل Veycraft: مطابقة الوظائف بصدق ← تخصيص سيرة ذاتية لكل وظيفة ← تجهيز النماذج في Chrome المحلي ← الإرسال فقط بعد موافقة بشرية. رسم توضيحي متحرك — ليس تسجيلًا حيًا.*
 > *(سابقًا `job-hunter-os` — تحويلات GitHub، ومجلدات `~/.job-hunter-os` القديمة، وأوامر `job-hunter` و`job-hunter-os` ما زالت مدعومة.)*
 
 ---

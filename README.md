@@ -27,10 +27,10 @@ npm install -g veycraft && veycraft init   # Initialize local workspace, then ru
 ```
 
 <p align="center">
-  <img src="assets/veycraft-demo.gif" alt="Veycraft v3.1.1 animated terminal demonstration: start, PDF tailoring and validation, Chrome CDP upload, live DOM read-back, consolidated review, explicit approval gate, and safe stop under dry_run: true" width="100%" />
+  <img src="assets/veycraft-readme.gif" alt="Veycraft: match jobs honestly, tailor a CV per job, prepare forms in local Chrome, submit only after human approval" width="100%" />
 </p>
 
-> *Recorded from real Veycraft `v3.1.1` CLI execution against a local `127.0.0.1` mock ATS in headless Chrome using synthetic candidate data (`dry_run: true`, `approve_before_submit`, `0` external submissions).*
+> *Silent animated overview of the Veycraft workflow: match jobs honestly → tailor a CV per job → prepare forms in local Chrome → submit only after human approval. Animated illustration — not a live recording.*
 > *(Formerly `job-hunter-os` — GitHub redirects, existing `~/.job-hunter-os` homes, and `job-hunter` / `job-hunter-os` CLI aliases remain supported.)*
 
 ---
