@@ -1715,7 +1715,7 @@ test('16. Multi-tab ATS target switching, human jitter helper, and strict submis
     assert.equal(failedModalStuck.status, 'failed_unconfirmed');
 
     // 6. Snapshot expression includes empty_required_fields and validation_errors detection (e.g. Page 1 Contact info Resident Country*)
-    const snapSource = fs.readFileSync(path.join(BIN_DIR, 'cdp-ops.mjs'), 'utf8');
+    const snapSource = fs.readFileSync(path.join(BIN_DIR, 'cdp', 'expressions.mjs'), 'utf8');
     assert.match(snapSource, /empty_required_fields_count:\s*emptyRequiredFields\.length/);
     assert.match(snapSource, /validation_errors:\s*validationErrors/);
     assert.match(snapSource, /\[aria-invalid="true"\]/);
