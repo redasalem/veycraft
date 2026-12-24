@@ -8,7 +8,7 @@
 [![Glama MCP Grade A](https://img.shields.io/badge/Glama_MCP-Grade_A_(4.5%2F5)-2ea44f)](https://glama.ai/mcp/servers/redasalem/veycraft)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0_runtime_%2F_0_dev-2ea44f)](package.json)
 [![CI](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml/badge.svg?branch=main)](https://github.com/redasalem/veycraft/actions/workflows/validate-repo.yml)
-[![Release v3.6.2](https://img.shields.io/badge/release-v3.6.2-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.6.2)
+[![Release v3.7.0](https://img.shields.io/badge/release-v3.7.0-0969da)](https://github.com/redasalem/veycraft/releases/tag/v3.7.0)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](package.json)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -251,12 +251,12 @@ npm run test:unit
 npm run prepublishOnly
 ```
 
-Verified `v3.6.2` test & package results:
+Verified `v3.7.0` test & package results:
 - **Deterministic skill eval harness:** `20/20` baseline assertions and `20/20` live fixture assertions passing.
-- **Full automated test matrix (`eval --journeys` + `evals/*.test.mjs`):** `366/366` passing across unit, integration, and real-Chrome E2E suites.
-- **Repository engineering integrity gate (`node scripts/verify-repo-integrity.mjs`):** `397` files scanned, `0` findings.
+- **Full automated test matrix (`eval --journeys` + `evals/*.test.mjs`):** `383/383` passing across unit, integration, and real-Chrome E2E suites.
+- **Repository engineering integrity gate (`node scripts/verify-repo-integrity.mjs`):** `411` files scanned, `0` findings.
 - **Cross-platform CI (`validate-repo.yml`):** `validate` + `cli-smoke` passing on `ubuntu-latest`, `macos-latest`, and `windows-latest` (including isolated `init`, `doctor`, `eval`, and `mcp` checks).
-- **Package hygiene (`npm run pack:check`):** `343` files, `1,660,688` bytes pre-doc-sync, `0` runtime dependencies, `0` dev dependencies, `0` private files included.
+- **Package hygiene (`npm run pack:check`):** `356` files, `0` runtime dependencies, `0` dev dependencies, `0` private/local files included.
 
 ---
 
@@ -301,7 +301,7 @@ Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md), [`ACCEPT
 
 ## Documentation and Links
 
-- **Package & Releases:** [npm (`veycraft@3.6.2`)](https://www.npmjs.com/package/veycraft) · [Glama MCP (`Grade A`)](https://glama.ai/mcp/servers/redasalem/veycraft) · [Release `v3.6.2`](https://github.com/redasalem/veycraft/releases/tag/v3.6.2) · [All Releases](https://github.com/redasalem/veycraft/releases) · [Changelog](CHANGELOG.md)
+- **Package & Releases:** [npm (`veycraft@3.7.0`)](https://www.npmjs.com/package/veycraft) · [Glama MCP (`Grade A`)](https://glama.ai/mcp/servers/redasalem/veycraft) · [Release `v3.7.0`](https://github.com/redasalem/veycraft/releases/tag/v3.7.0) · [All Releases](https://github.com/redasalem/veycraft/releases) · [Changelog](CHANGELOG.md)
 - **Guides:** [`AGENTS.md`](AGENTS.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/FREELANCE_MISSION_CONTROL.md`](docs/FREELANCE_MISSION_CONTROL.md) · [`docs/execution-safety.md`](docs/execution-safety.md) · [`docs/SKILL_CATALOG.md`](docs/SKILL_CATALOG.md) · [`docs/chat-commands.md`](docs/chat-commands.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/AGENT_QUEUE_PLAYBOOK.md`](docs/AGENT_QUEUE_PLAYBOOK.md) · [`mcp/README.md`](mcp/README.md) · [`PLATFORMS.md`](PLATFORMS.md)
 - **Support & Issues:** [GitHub Issues](https://github.com/redasalem/veycraft/issues) · [Interactive Demo](https://redasalem.github.io/veycraft/) · [`HIRED.md`](HIRED.md)
 
