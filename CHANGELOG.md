@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-24 — Acyclic `bin/` Modularization, Safety-Net Unit Suites & Packaging Hygiene
+
+### Changed & Added
+- **Acyclic `career-intelligence.mjs` & `cdp-ops.mjs` Modularization (Roadmap Item 5):**
+  - Split `bin/career-intelligence.mjs` (`8,254` lines) into a `96`-line backward-compatible barrel re-exporting all `81` original exports plus 6 strictly acyclic modules under `bin/career/` (`ledger-core.mjs`, `analytics.mjs`, `ledger-tx.mjs`, `lifecycle-and-gate.mjs`, `workflow.mjs`, `cli-adapter.mjs`).
+  - Split `bin/cdp-ops.mjs` (`7,537` lines) into an `80`-line backward-compatible barrel re-exporting all `66` original exports (plus `invalidateSubmitApprovalsForJob`) and 6 strictly acyclic modules under `bin/cdp/` (`validation.mjs`, `expressions.mjs`, `session.mjs`, `approvals.mjs`, `actions.mjs`, `cli-runner.mjs`).
+  - Registered all 12 new modules in `package.json` `prepublishOnly` (`node --check`) and `pack:check` required lists; updated `evals/cdp.test.mjs:1718` to inspect `bin/cdp/expressions.mjs`.
+- **Standalone Safety-Net Unit Suites (`evals/cv-intelligence.test.mjs`, `evals/fs-safety.test.mjs`):** Added 17 deterministic offline tests covering all 6 `bin/cv-intelligence.mjs` function exports and previously untested `bin/fs-safety.mjs` path/HTML/URL/SSRF helpers (`383/383` total suite tests passing).
+
+### Fixed
+- **Local Config Tarball Exclusion (`package.json`):** Added `"!config/*.local.yaml"` to `"files"` and blocked `*.local.yaml` / `guardrails.local.yaml` inside `pack:check` so gitignored local overrides can never enter npm tarballs.
+- **Real-Chrome Test Hardening (`evals/cdp.test.mjs`):** Added explicit `Page.bringToFront` refocus before `tamperFill` and JSON failure diagnostics on `tamperFill`/`restoreFill` assertions.
+
 ## [3.6.2] - 2026-12-24 — Hygiene, Doc Parity, ATS Playbook Alignment & CI Bump
 
 ### Fixed & Updated

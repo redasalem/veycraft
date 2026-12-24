@@ -1715,7 +1715,7 @@ test('16. Multi-tab ATS target switching, human jitter helper, and strict submis
     assert.equal(failedModalStuck.status, 'failed_unconfirmed');
 
     // 6. Snapshot expression includes empty_required_fields and validation_errors detection (e.g. Page 1 Contact info Resident Country*)
-    const snapSource = fs.readFileSync(path.join(BIN_DIR, 'cdp-ops.mjs'), 'utf8');
+    const snapSource = fs.readFileSync(path.join(BIN_DIR, 'cdp', 'expressions.mjs'), 'utf8');
     assert.match(snapSource, /empty_required_fields_count:\s*emptyRequiredFields\.length/);
     assert.match(snapSource, /validation_errors:\s*validationErrors/);
     assert.match(snapSource, /\[aria-invalid="true"\]/);
@@ -2570,8 +2570,19 @@ test('20. Real Local Chrome E2E against isolated 127.0.0.1 mock ATS form (submis
     assert.match(appr.data.form_state_sha256 || '', /^[0-9a-f]{64}$/);
 
     // 6. Tampering with live form AFTER approval invalidates approval token in REAL Chrome!
+    // Re-focus formTargetId after `cdp login` opened a second tab and `approve-submit` inspected it.
+    const tabsBeforeTamper = statusAfterLogin.data.tabs.find(tab => tab.id === formTargetId);
+    if (tabsBeforeTamper?.webSocketDebuggerUrl) {
+      const focusClient = new CdpClient(tabsBeforeTamper.webSocketDebuggerUrl, { port: cdpPort });
+      try {
+        await focusClient.connect();
+        await focusClient.send('Page.bringToFront');
+      } finally {
+        focusClient.close();
+      }
+    }
     const tamperFill = await runCdpCli(wsDir, ['fill', '#full_name', 'Tampered Name', '--port', String(cdpPort), '--target', formTargetId, '--json'], liveOpts);
-    assert.equal(tamperFill.exitCode, 0);
+    assert.equal(tamperFill.exitCode, 0, JSON.stringify(tamperFill.data));
     const tamperedClick = await runCdpCli(wsDir, [
       'click', '#submit_app', '--approval-token', appr.data.approval_token,
       '--port', String(cdpPort), '--target', formTargetId, '--json',
@@ -2582,7 +2593,7 @@ test('20. Real Local Chrome E2E against isolated 127.0.0.1 mock ATS form (submis
 
     // Restore original value -> real click succeeds -> verified receipt -> reuse blocked!
     const restoreFill = await runCdpCli(wsDir, ['fill', '#full_name', 'Alex Morgan', '--port', String(cdpPort), '--target', formTargetId, '--json'], liveOpts);
-    assert.equal(restoreFill.exitCode, 0);
+    assert.equal(restoreFill.exitCode, 0, JSON.stringify(restoreFill.data));
     const submitRes = await runCdpCli(wsDir, [
       'click', '#submit_app', '--approval-token', appr.data.approval_token,
       '--port', String(cdpPort), '--target', formTargetId, '--json',
