@@ -133,25 +133,25 @@
     },
     {
       "name": "tailor-resume-and-verify",
-      "version": "2.2.0",
+      "version": "3.1.0",
       "category": "core",
-      "description": "Load when tailoring or revising a CV or cover letter (/quick-tailor, /tailor-cv, Tier A pre-generation, or standalone format conversion/edits); renders verified facts into templates/ats-resume-template.html using role-specific filenames (<Candidate-Name>-<Target-Role>.pdf/.html/.txt/.doc), runs Fact-Check Guard and Anti-AI Slop filter, auto-generates clean ATS-safe PDF via local Chrome/Edge Headless (or Playwright MCP), and re-reads every deliverable.",
+      "description": "Load when tailoring or revising a CV or cover letter (/quick-tailor, /tailor-cv, Tier A pre-generation, or standalone CV edits); performs deep semantic JD analysis, builds a 4-tier evidence dossier, ranks projects and experiences for the target role, writes an original fact-grounded structured resume draft (schemas/tailored-cv-draft.schema.json), validates it deterministically via bin/cv-intelligence.mjs + bin/cv-tailor.mjs, renders a genuine vector PDF via bin/pdf-engine.mjs (zero HTML/browser intermediary), and reports 5-dimension ATS quality plus remaining gaps.",
       "triggers": [
         "/tailor-cv <url>",
         "/quick-tailor",
         "Tier A pre-generation",
         "eligible job before form upload",
-        "revise tailored CV or convert CV to PDF / Word"
+        "revise tailored CV or export native PDF"
       ],
       "requires_mcp": [
         "none"
       ],
       "optional_mcp": [
-        "playwright"
+        "none"
       ],
       "preconditions": [
         "owner-verified context/profile.md, context/cv.md, and context/resume-data.json loaded OR verified candidate facts confirmed in the current session",
-        "full expanded job description captured (or standalone CV revision/format conversion requested)"
+        "full expanded job description captured (or standalone CV revision requested)"
       ],
       "requires_skills": [
         "resume-ingestion",
@@ -161,9 +161,9 @@
       "verification": [
         "evidence map links every tailored bullet and summary claim to an exact verified fact from confirmed candidate data",
         "fact-check audit confirmed 0 unverified percentages, currency amounts, multipliers, years, dates, employers, degrees, or tools",
-        "humanized prose contains 0 banned AI-slop clichés and no em-dash overuse",
-        "page-overflow & character budget gate checked (clean 1-page A4 fit or balanced 2-page layout with zero <10-line orphan spill)",
-        "saved HTML, TXT, Word-compatible .doc (never renamed .docx), and tailoring-notes.md in logs/resumes/<folder>/ were re-read to verify 0 placeholders and factual parity (plus resume.pdf <= 200 KB when PDF export is available, or Print-to-PDF guidance)"
+        "humanized prose contains 0 banned AI-slop clichés and no prose em-dashes",
+        "native PDF generated directly via bin/pdf-engine.mjs (zero HTML/browser intermediate), with embedded fonts, selectable text, logical reading order, clickable verified links, and clean 1-page or balanced multi-page layout",
+        "generated PDF and extracted text were inspected before presenting to the user, and material changes plus remaining weaknesses/gaps were explained honestly"
       ],
       "path": "skills/03-tailor-resume-and-verify.md"
     },

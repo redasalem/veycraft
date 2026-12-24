@@ -35,7 +35,7 @@ Every major AI IDE, CLI harness, desktop client, and LLM family works out of the
 
 ### Native MCP Server (`npx -y veycraft mcp`)
 
-In addition to reading `AGENTS.md` and `.agents/skills/`, any MCP client can attach Veycraft's built-in, zero-dependency `stdio` server (8 read-only offline tools + allowlisted `veycraft://` resources — full reference in [`mcp/README.md`](../mcp/README.md)):
+In addition to reading `AGENTS.md` and `.agents/skills/`, any MCP client can attach Veycraft's built-in, zero-dependency `stdio` server (11 read-only offline tools + allowlisted `veycraft://` resources & prompts — full reference in [`mcp/README.md`](../mcp/README.md)):
 
 - **Claude Desktop / Cursor / Windsurf / Antigravity / Gemini CLI (`mcpServers` JSON):** Add `"veycraft": { "command": "npx", "args": ["-y", "veycraft", "mcp"] }` to `claude_desktop_config.json`, `.cursor/mcp.json`, `mcp_config.json`, or `~/.gemini/settings.json` (on Windows, use `"command": "cmd", "args": ["/c", "npx", "-y", "veycraft", "mcp"]` if required by the host).
 - **Claude Code CLI:** `claude mcp add veycraft -- npx -y veycraft mcp`

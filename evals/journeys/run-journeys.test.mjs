@@ -728,7 +728,7 @@ test('11. GitHub CLI Audit, Marketing Polish, Tiered Cleanup & CV Extraction (Sk
   ]) {
     assert.ok(s11.requires_skills.includes(dep), `Skill 11 manifest missing requires_skills dep: ${dep}`);
   }
-  assert.equal(byName.get('tailor-resume-and-verify').version, '2.2.0');
+  assert.equal(byName.get('tailor-resume-and-verify').version, '3.1.0');
   assert.equal(byName.get('universal-cv-builder').version, '1.2.0');
   assert.equal(byName.get('profile-intelligence-engine').version, '1.2.0');
 

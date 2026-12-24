@@ -15,7 +15,7 @@
 - [ACCEPTANCE.md](ACCEPTANCE.md): Contributor contract mapping Veycraft invariants to deterministic CLI and CI checks.
 - [docs/DECISIONS.md](docs/DECISIONS.md): Lightweight immutable Architecture Decision Records (ADRs) for core boundaries.
 - [docs/FREELANCE_MISSION_CONTROL.md](docs/FREELANCE_MISSION_CONTROL.md): Architecture, schema v1.0, migration, and CLI guide for Freelance Mission Control (`veycraft freelance`).
-- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0` through `v3.6.1`).
+- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0` through `v3.6.2`).
 - [README.md](README.md) & [README.ar.md](README.ar.md): English & RTL Arabic landing pages, CV tailoring preview, and installation guide.
 - [docs/index.html](docs/index.html) & [docs/demo-dashboard.html](docs/demo-dashboard.html): Static primary CV Tailoring Demo and secondary Application Tracking Dashboard preview.
 - [docs/SKILL_CATALOG.md](docs/SKILL_CATALOG.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), [docs/OPTIONAL_MCP_PLUGINS.md](docs/OPTIONAL_MCP_PLUGINS.md): Deep documentation.
@@ -26,7 +26,7 @@
 - [Readiness Gatekeeper](skills/00-interrogate-and-onboard.md): 5-gate profile audit and batched chat onboarding (`/setup`).
 - [Resume Ingestion](skills/01-resume-ingestion.md): Pure-AI CV extraction and verification into structured JSON/Markdown.
 - [Discover & Triage](skills/02-discover-and-triage.md): Ghost-job filter, 0-10 fit scoring, and Mission Control dashboard table.
-- [Tailor Resume & Verify](skills/03-tailor-resume-and-verify.md): Anti-hallucination evidence mapping, anti-AI-slop humanizer, HTML-to-PDF rendering.
+- [Tailor Resume & Verify](skills/03-tailor-resume-and-verify.md): Anti-hallucination evidence mapping, anti-AI-slop humanizer, and native vector PDF rendering (`bin/pdf-engine.mjs`, zero HTML/browser intermediary).
 - [Fill & Apply](skills/04-fill-and-apply.md): Upload-first form filling, EEO/GDPR compliance defaults, and job-bound `APPROVE` safety gate.
 - [Outreach & Interview Prep](skills/05-outreach-and-interview-prep.md): Interview dossier generation and draft-only `<= 75`-word outreach.
 - [Log & Insights](skills/06-log-and-insights.md): Local JSON ledger (`logs/`), optional Notion MCP sync, and `/weekly-report`.

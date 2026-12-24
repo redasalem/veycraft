@@ -1,6 +1,6 @@
 ---
 name: breezyhr
-version: "1.1.0"
+version: "1.2.0"
 description: Load when an application's final HTTPS hostname is <company>.breezy.hr (BreezyHR) and the hosted form must be filled, reviewed and submitted safely.
 triggers:
   - final hostname <company>.breezy.hr
@@ -27,7 +27,7 @@ Use only on BreezyHR-hosted forms.
 - **Preconditions (stop if any is false):**
   - readiness gates passed, auth verified via Playwright MCP, and context loaded
   - employer and role on the ATS page match the posting
-- **Requires skills:** `fill-and-apply`. **MCP:** playwright.
+- **Requires skills:** `fill-and-apply`. **MCP:** `playwright` or `veycraft cdp`.
 
 ## Deterministic Step-by-Step Execution
 
@@ -36,8 +36,8 @@ Use only on BreezyHR-hosted forms.
 3. Capture employer, role, location, full requirements and stable breezyhr:id. For redirects retain original discovery job_id; store ATS URL in notes to avoid duplicate submissions across boards.
 4. Snapshot form before each interaction; use labels/roles/refs with random 3–9 second pacing. Upload through 04-fill-and-apply.md. Verify resume filename and only owner-approved contact/legal answers.
 5. Unknown required field, account requirement, CAPTCHA, 2FA or inaccessible upload is NOT a reason to invent answers or inject DOM code. Unknown field -> review; CAPTCHA/2FA -> abort entire run.
-6. Next/Continue can be irreversible: inspect accessible text. Before any submitting action reserve journal, validate and re-read caps/deduplication. dry_run stops before submit. Verify confirmation URL/text and receipt before updating applied; uncertain -> needs_review.
-7. Use 06-log-and-insights.md for local-first write and Notion upsert. Never retry a timed-out submission automatically.
+6. Next/Continue can be irreversible: inspect accessible text. Before any submitting action reserve journal, validate and re-read caps/deduplication. Always stop before final Submit, present the 6-line review card + Live DOM Read-Back Table, and require explicit one-time human approval (`veycraft cdp approve-submit` -> `--approval-token` or manual click; `dry_run: true` default). Verify confirmation URL/text and receipt before updating `applied`; uncertain -> `needs_review`.
+7. Use `06-log-and-insights.md` for local-first write and optional one-way approval-gated Notion sync (never automatic). Never retry a timed-out submission automatically.
 
 ## Anti-Patterns (What NEVER To Do) & Self-Verification Check
 

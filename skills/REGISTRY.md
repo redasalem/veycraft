@@ -1,6 +1,6 @@
 # Skill Registry — Compact Progressive Disclosure Index
 
-Read `AGENTS.md`, then use `node ./bin/cli.mjs route "<request>" --json` (or this index) to load **only the active skill playbook** (`veycraft_get_skill` supports `section` for partial reads). Full metadata lives in `skills/skills-manifest.json` (`61` skills: `47` core/meta + `14` platform/ATS playbooks).
+Read `AGENTS.md`, then use `node ./bin/cli.mjs route "<request>" --json` (or this index) to load **only the active skill playbook** (`veycraft_get_skill` supports `section` for partial reads). Full metadata lives in `skills/skills-manifest.json` (`63` skills: `43` core + `4` meta + `7` platform + `9` ATS playbooks).
 
 ## Natural-Language Intent Router
 
@@ -21,6 +21,8 @@ Read `AGENTS.md`, then use `node ./bin/cli.mjs route "<request>" --json` (or thi
 | **Tracking & Analytics** (`/weekly-report`) | `06-log-and-insights`, `08-follow-up-radar`, `12-recruiter-inbox-triage`, `16-rejection-pattern-analyzer`, `17-score-calibration` | `MIN_N = 5` analytics, follow-ups & gated Notion sync |
 
 ## Core, Career-Ops & Meta Skills (`47` Playbooks)
+
+> Note: Skill IDs `31`–`53` are intentionally reserved/skipped (`54` follows `30` with zero deleted skills).
 
 | ID | Skill | Scope | File |
 |---|---|---|---|
@@ -72,7 +74,7 @@ Read `AGENTS.md`, then use `node ./bin/cli.mjs route "<request>" --json` (or thi
 | `M3` | `meta-self-verification` | Post-action DOM/file receipt verification | `skills/meta-self-verification.md` |
 | `M4` | `meta-structured-debugging` | Inline validation error diagnosis | `skills/meta-structured-debugging.md` |
 
-## Platform & ATS Playbooks (`14` Playbooks)
+## Platform & ATS Playbooks (`16` Playbooks)
 
 | Type | Skill | Supported Boards / Domains | File |
 |---|---|---|---|

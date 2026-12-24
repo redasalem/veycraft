@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.2] - 2026-12-24 — Hygiene, Doc Parity, ATS Playbook Alignment & CI Bump
+
+### Fixed & Updated
+- **CI Dependency Maintenance (PR #28):** Bumped `actions/upload-pages-artifact` from `5.0.0` to `5.0.1` in `.github/workflows/pages.yml`.
+- **Template & Manifest Hygiene:** Removed orphan duplicate `templates/ats-resume.html` (`0` references; `templates/ats-resume-template.html` preserved) and synced `tailor-resume-and-verify` in `skills/skills-manifest.json` to `3.1.0` matching `skills/03-tailor-resume-and-verify.md` (zero stale HTML template wording).
+- **Registry & Docs Parity (`skills/REGISTRY.md`, `docs/COMPATIBILITY.md`, `README.md`, `README.ar.md`, `llms.txt`):** Updated `skills/REGISTRY.md` to `63` skills (`43` core + `4` meta + `7` platform + `9` ATS / `16` playbooks) with a note explaining reserved/skipped IDs `31`–`53`, updated `docs/COMPATIBILITY.md` to `11` read-only offline MCP tools + prompts, and bumped release references to `v3.6.2`.
+- **ATS Playbook Alignment (`skills/ats/taleo.md`, `breezyhr.md`, `smartrecruiters.md`):** Bumped to `1.2.0`, fixed Workday copy-paste wording in `taleo.md`, and aligned all three with `veycraft cdp`, `approve-submit` one-time human approval tokens, and approval-gated one-way Notion sync (`workable.md` / `keka.md` parity).
+
 ## [3.6.1] - 2026-12-11 — MCP Self-Package Metadata, `skills_with_years` Object-Map Support & Doc Sync
 
 ### Fixed & Updated
